@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { Field } from './FilledField';
+import PasswordToggle from './PasswordToggle';
 
 interface ConfirmDialogProps {
   password: string;
@@ -47,15 +47,13 @@ export default function ConfirmDialog({ password, onPassword, error, busy, onSub
               value={password}
               onChange={(e) => onPassword(e.target.value)}
             />
-            <button
-              type="button"
+            <PasswordToggle
+              shown={shown}
+              size={24}
               className="filled-field__toggle"
-              aria-label={shown ? 'Hide password' : 'Show password'}
               aria-pressed={shown}
               onClick={() => setShown((v) => !v)}
-            >
-              {shown ? <EyeOff size={24} aria-hidden="true" /> : <Eye size={24} aria-hidden="true" />}
-            </button>
+            />
           </span>
         </Field>
         <button type="submit" className="btn btn--primary" disabled={busy}>

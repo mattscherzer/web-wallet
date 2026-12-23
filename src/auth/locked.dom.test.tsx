@@ -1,22 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fakeWithUsers, ref, twoWalletRows } from '../test/fakeSupabase';
 import {
-  createFakeSupabase,
-  FAKE_MEMBERS,
-  FAKE_PERMISSIONS,
-  FAKE_PROFILES,
-  FAKE_USERS,
-  twoWalletRows,
-  type FakeSupabase,
-} from '../test/fakeSupabase';
-import { findSheet, lockApp, noSheet, pass, pressPin, refused, rememberStaff, shell, sheet } from '../test/lockTestKit';
+  acceptOnlyAnnasPin,
+  findSheet,
+  lockApp,
+  noSheet,
+  pass,
+  pressPin,
+  refused,
+  rememberStaff,
+  shell,
+  sheet,
+} from '../test/lockTestKit';
 import { LAST_STAFF_KEY } from './lastStaff';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 const check = vi.hoisted(() => vi.fn(async (_email: string, password: string) => password === 'owner-pw'));
 vi.mock('../db/ownerPassword', () => ({ checkOwnerPassword: check }));
 
@@ -24,27 +24,25 @@ beforeEach(() => {
   localStorage.clear();
   check.mockReset();
   check.mockImplementation(async (_e: string, p: string) => p === 'owner-pw');
-  ref.fake = createFakeSupabase(
-    { ...twoWalletRows(), profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
-    { users: FAKE_USERS },
-  );
-  ref.fake.answerFunction('staff-login', (body) => {
-    const { username, pin } = body as { username: string; pin: string };
-    return username === 'anna' && pin === '123456'
-      ? { data: { userId: 'u-anna' } }
-      : refused(401, { error: 'Wrong username or PIN' });
-  });
+  ref.fake = fakeWithUsers(twoWalletRows());
+  acceptOnlyAnnasPin({ userId: 'u-anna' });
 });
-afterEach(cleanup);
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
 
-async function lockedAsStaff() {
-  rememberStaff();
-  ref.fake.signIn('u-anna');
+async function lockedAs(user: 'u-anna' | 'u-owner') {
+  ref.fake.signIn(user);
   shell();
   fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
   fireEvent.click(await screen.findByRole('button', { name: /Locked, view only/ }));
   await findSheet();
 }
+const lockedAsStaff = () => {
+  rememberStaff();
+  return lockedAs('u-anna');
+};
 const staffLoginCalls = () => ref.fake.invocations.filter((i) => i.name === 'staff-login');
 
 describe('unlocking as staff', () => {
@@ -81,22 +79,16 @@ describe('unlocking as staff', () => {
     ref.fake.answerFunction('staff-login', () => refused(429, { error: 'locked', retryAfter: 120 }));
     await lockedAsStaff();
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout', 'Date'] });
-    try {
-      pressPin('000000');
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(50);
-      });
-      expect(within(sheet()).getByText('Unlock for “anna” is paused')).toBeTruthy();
-      const timer = within(sheet()).getByRole('timer');
-      expect(timer.getAttribute('aria-label')).toBe('Try again in 2 minutes');
-      expect(timer.textContent).toBe('2:00');
-      await pass(30_000);
-      expect(within(sheet()).getByRole('timer').textContent).toBe('1:30');
-      fireEvent.click(within(sheet()).getByRole('button', { name: 'Back to viewing' }));
-      expect(noSheet()).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    pressPin('000000');
+    await pass(50);
+    expect(within(sheet()).getByText('Unlock for “anna” is paused')).toBeTruthy();
+    const timer = within(sheet()).getByRole('timer');
+    expect(timer.getAttribute('aria-label')).toBe('Try again in 2 minutes');
+    expect(timer.textContent).toBe('2:00');
+    await pass(30_000);
+    expect(within(sheet()).getByRole('timer').textContent).toBe('1:30');
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Back to viewing' }));
+    expect(noSheet()).toBeNull();
   });
 
   it('T12 a network failure says it could not check, not "Wrong PIN"', async () => {
@@ -128,23 +120,18 @@ describe('unlocking as staff', () => {
 });
 
 describe('unlocking as owner', () => {
-  async function lockedAsOwner() {
-    ref.fake.signIn('u-owner');
-    shell();
-    fireEvent.click(await screen.findByRole('button', { name: 'Lock' }));
-    fireEvent.click(await screen.findByRole('button', { name: /Locked, view only/ }));
-    await findSheet();
-  }
+  const unlockWith = (password: string) => {
+    fireEvent.change(within(sheet()).getByLabelText('Password'), { target: { value: password } });
+    fireEvent.click(within(sheet()).getByRole('button', { name: 'Unlock' }));
+  };
 
   it('T15 the owner types the password: a wrong one is refused, the right one unlocks', async () => {
-    await lockedAsOwner();
+    await lockedAs('u-owner');
     expect(within(sheet()).getByText(/Hi, Olga\. Enter your password/)).toBeTruthy();
     expect(within(sheet()).getByText('Locks again after 30 minutes without use.')).toBeTruthy();
-    fireEvent.change(within(sheet()).getByLabelText('Password'), { target: { value: 'nope' } });
-    fireEvent.click(within(sheet()).getByRole('button', { name: 'Unlock' }));
+    unlockWith('nope');
     expect(await within(sheet()).findByText('Wrong password')).toBeTruthy();
-    fireEvent.change(within(sheet()).getByLabelText('Password'), { target: { value: 'owner-pw' } });
-    fireEvent.click(within(sheet()).getByRole('button', { name: 'Unlock' }));
+    unlockWith('owner-pw');
     await waitFor(() => expect(noSheet()).toBeNull());
     expect(check).toHaveBeenLastCalledWith('olga@x.org', 'owner-pw');
     expect(screen.getByRole('button', { name: 'Lock' })).toBeTruthy();
@@ -152,9 +139,8 @@ describe('unlocking as owner', () => {
 
   it('T16 a failing password check (network) says it could not check, not "Wrong password"', async () => {
     check.mockRejectedValue(new Error('network'));
-    await lockedAsOwner();
-    fireEvent.change(within(sheet()).getByLabelText('Password'), { target: { value: 'owner-pw' } });
-    fireEvent.click(within(sheet()).getByRole('button', { name: 'Unlock' }));
+    await lockedAs('u-owner');
+    unlockWith('owner-pw');
     expect(await within(sheet()).findByText(/Couldn’t check/)).toBeTruthy();
     expect(within(sheet()).queryByText('Wrong password')).toBeNull();
   });
@@ -172,8 +158,8 @@ describe('unlocking as owner', () => {
     await lockApp();
     fireEvent.click(screen.getByRole('link', { name: 'More' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Unlock' }));
-    fireEvent.change(within(await findSheet()).getByLabelText('Password'), { target: { value: 'owner-pw' } });
-    fireEvent.click(within(sheet()).getByRole('button', { name: 'Unlock' }));
+    await findSheet();
+    unlockWith('owner-pw');
     await waitFor(() => expect(noSheet()).toBeNull());
 
     fireEvent.click(await screen.findByRole('link', { name: /Wallets and staff/ }));
@@ -189,47 +175,37 @@ describe('unlocking as owner', () => {
 });
 
 describe('the idle lock banner', () => {
-  it('T18 after an idle lock a bar says "Locked after 30 minutes without use" with Unlock; a manual lock shows no bar', async () => {
+  const idleText = () => screen.queryByText('Locked after 30 minutes without use');
+  async function openAsStaff() {
     vi.useFakeTimers();
-    try {
-      rememberStaff();
-      ref.fake.signIn('u-anna');
-      shell();
-      await pass(100);
-      fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
-      await pass(10);
-      expect(screen.queryByText('Locked after 30 minutes without use')).toBeNull();
-      cleanup();
+    rememberStaff();
+    ref.fake.signIn('u-anna');
+    shell();
+    await pass(100);
+  }
 
-      localStorage.clear();
-      rememberStaff();
-      ref.fake.signIn('u-anna');
-      shell();
-      await pass(100);
-      await pass(31 * 60_000);
-      const bar = screen.getByText('Locked after 30 minutes without use').closest('[role="status"]') as HTMLElement;
-      expect(bar).toBeTruthy();
-      fireEvent.click(within(bar).getByRole('button', { name: 'Unlock' }));
-      expect(sheet()).toBeTruthy();
-    } finally {
-      vi.useRealTimers();
-    }
+  it('T18 after an idle lock a bar says "Locked after 30 minutes without use" with Unlock; a manual lock shows no bar', async () => {
+    await openAsStaff();
+    fireEvent.click(screen.getByRole('button', { name: 'Lock' }));
+    await pass(10);
+    expect(idleText()).toBeNull();
+    cleanup();
+
+    localStorage.clear();
+    await openAsStaff();
+    await pass(31 * 60_000);
+    const bar = idleText()!.closest<HTMLElement>('[role="status"]')!;
+    expect(bar).toBeTruthy();
+    fireEvent.click(within(bar).getByRole('button', { name: 'Unlock' }));
+    expect(sheet()).toBeTruthy();
   });
 
   it('the bar dismisses itself after a few seconds', async () => {
-    vi.useFakeTimers();
-    try {
-      rememberStaff();
-      ref.fake.signIn('u-anna');
-      shell();
-      await pass(100);
-      await pass(31 * 60_000);
-      expect(screen.getByText('Locked after 30 minutes without use')).toBeTruthy();
-      await pass(10_000);
-      expect(screen.queryByText('Locked after 30 minutes without use')).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    await openAsStaff();
+    await pass(31 * 60_000);
+    expect(idleText()).toBeTruthy();
+    await pass(10_000);
+    expect(idleText()).toBeNull();
   });
 });
 

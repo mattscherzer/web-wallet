@@ -1,61 +1,32 @@
-export function formatDate(dateStr: string): string {
-  const date = new Date(dateStr + 'T00:00:00');
-  return date.toLocaleDateString('en-US', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
+const localDay = (dateStr: string, options: Intl.DateTimeFormatOptions) =>
+  new Date(`${dateStr}T00:00:00`).toLocaleDateString('en-US', options);
+
+export const formatDate = (dateStr: string) => localDay(dateStr, { month: 'long', day: 'numeric', year: 'numeric' });
 
 export function getDateGroupLabel(dateStr: string): string {
-  const today = new Date();
-  const todayStr = toISODateString(today);
-
-  const yesterday = new Date(today);
+  const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayStr = toISODateString(yesterday);
-
-  if (dateStr === todayStr) return 'TODAY';
-  if (dateStr === yesterdayStr) return 'YESTERDAY';
-
-  const date = new Date(dateStr + 'T00:00:00');
-  return date
-    .toLocaleDateString('en-US', {
-      weekday: 'long',
-      month: 'short',
-      day: 'numeric',
-    })
-    .toUpperCase();
+  if (dateStr === getTodayString()) return 'TODAY';
+  if (dateStr === toISODateString(yesterday)) return 'YESTERDAY';
+  return localDay(dateStr, { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase();
 }
 
-export function getTodayString(): string {
-  return toISODateString(new Date());
-}
+export const getTodayString = () => toISODateString(new Date());
 
 export function toISODateString(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-export function formatTime(isoDatetime: string): string {
-  const date = new Date(isoDatetime);
-  return date.toLocaleTimeString('en-US', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+export const formatTime = (isoDatetime: string) =>
+  new Date(isoDatetime).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 
 export function groupByDate<T extends { date: string }>(items: T[]): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const item of items) {
-    const existing = groups.get(item.date);
-    if (existing) {
-      existing.push(item);
-    } else {
-      groups.set(item.date, [item]);
-    }
+    const group = groups.get(item.date);
+    if (group) group.push(item);
+    else groups.set(item.date, [item]);
   }
   return groups;
 }

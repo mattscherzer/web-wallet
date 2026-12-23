@@ -1,18 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createWallet, fetchWallets } from '../db/wallets';
-import { type Wallet } from '../domain/wallet';
+import { pickCurrentWallet, type Wallet } from '../domain/wallet';
 import { WalletContext, type WalletValue } from './walletContext';
-import { pickCurrentWallet } from '../domain/wallet';
 import { safeStorage } from '../platform/storage';
-import { readCurrentWalletId, writeCurrentWalletId } from './walletStore';
+import { CURRENT_WALLET_KEY } from './walletStore';
 
 type WalletStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-export function WalletProvider({ children, storage }: { children: ReactNode; storage?: WalletStorage }) {
-  const store = useMemo(() => storage ?? safeStorage, [storage]);
+export function WalletProvider({ children, storage = safeStorage }: { children: ReactNode; storage?: WalletStorage }) {
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [status, setStatus] = useState<WalletValue['status']>('loading');
-  const [storedId, setStoredId] = useState(() => readCurrentWalletId(store));
+  const [storedId, setStoredId] = useState(() => storage.getItem(CURRENT_WALLET_KEY));
 
   const newest = useRef(0);
   const load = useCallback((onFail: () => void) => {
@@ -39,9 +37,9 @@ export function WalletProvider({ children, storage }: { children: ReactNode; sto
   const switchWallet = useCallback(
     (id: string) => {
       setStoredId(id);
-      writeCurrentWalletId(store, id);
+      storage.setItem(CURRENT_WALLET_KEY, id);
     },
-    [store],
+    [storage],
   );
 
   const addWallet = useCallback(

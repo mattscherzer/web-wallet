@@ -1,4 +1,5 @@
-import { MAIN_ACCOUNTS, RESERVE_ACCOUNTS, type AccountId } from './accounts';
+import { RESERVE_ACCOUNTS } from './accounts';
+import { accountChanges } from './balances';
 import { entryTitle, type Transaction } from './transaction';
 
 export interface Period {
@@ -7,21 +8,6 @@ export interface Period {
 }
 
 export type PeriodUnit = 'month' | 'quarter' | 'year';
-
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 const DAY_MS = 86_400_000;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -50,33 +36,20 @@ const UNIT_MONTHS: Record<PeriodUnit, number> = { month: 1, quarter: 3, year: 12
 export function presetPeriod(unit: PeriodUnit, offset: number, today: string): Period {
   const now = requireDate(today);
   const length = UNIT_MONTHS[unit];
-  const monthOfYear = now.getUTCMonth();
-  const unitStartMonth = unit === 'year' ? 0 : monthOfYear - (monthOfYear % length);
-  const first = new Date(Date.UTC(now.getUTCFullYear(), unitStartMonth + offset * length, 1));
-  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + length, 0));
-  const start = ymd(first);
-  const end = offset === 0 ? today : ymd(last);
-  return { start, end };
+  const month = now.getUTCMonth();
+  const firstMonth = month - (month % length) + offset * length;
+  const monthStart = (at: number, day: number) => ymd(new Date(Date.UTC(now.getUTCFullYear(), at, day)));
+  return { start: monthStart(firstMonth, 1), end: offset === 0 ? today : monthStart(firstMonth + length, 0) };
 }
 
-export interface QuickPick {
-  label: string;
-  period: (today: string) => Period;
-}
-
-const quickPick = (label: string, unit: PeriodUnit, offset: number): QuickPick => ({
-  label,
-  period: (today) => presetPeriod(unit, offset, today),
-});
-
-export const QUICK_PICKS: QuickPick[] = [
-  quickPick('This month', 'month', 0),
-  quickPick('Last month', 'month', -1),
-  quickPick('This quarter', 'quarter', 0),
-  quickPick('Last quarter', 'quarter', -1),
-  quickPick('This year', 'year', 0),
-  quickPick('Last year', 'year', -1),
-];
+export const QUICK_PICKS = (['month', 'quarter', 'year'] as const).flatMap((unit) =>
+  [0, -1].map((offset) => ({
+    unit,
+    offset,
+    label: `${offset === 0 ? 'This' : 'Last'} ${unit}`,
+    period: (today: string) => presetPeriod(unit, offset, today),
+  })),
+);
 
 export function validatePeriod(period: Period): string | null {
   const start = parseDate(period.start);
@@ -94,70 +67,48 @@ export function periodDays(period: Period): number {
 
 export const daysLabel = (days: number) => `${days} ${days === 1 ? 'day' : 'days'}`;
 
-const monthName = (d: Date) => MONTHS[d.getUTCMonth()] ?? '';
+const MONTH_NAME = new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' });
+
+export const periodMonthName = (period: Period) => MONTH_NAME.format(requireDate(period.start));
+
+export const monthYearLabel = (period: Period) =>
+  `${periodMonthName(period)} ${requireDate(period.start).getUTCFullYear()}`;
 
 export function periodLabel(period: Period): string {
   const start = requireDate(period.start);
   const end = requireDate(period.end);
-  const [sd, ed] = [start.getUTCDate(), end.getUTCDate()];
-  const [sy, ey] = [start.getUTCFullYear(), end.getUTCFullYear()];
-  if (period.start === period.end) return `${ed} ${monthName(end)} ${ey}`;
-  if (sy === ey && start.getUTCMonth() === end.getUTCMonth()) return `${sd}–${ed} ${monthName(end)} ${ey}`;
-  if (sy === ey) return `${sd} ${monthName(start)} – ${ed} ${monthName(end)} ${ey}`;
-  return `${sd} ${monthName(start)} ${sy} – ${ed} ${monthName(end)} ${ey}`;
+  const sameYear = start.getUTCFullYear() === end.getUTCFullYear();
+  const last = `${end.getUTCDate()} ${MONTH_NAME.format(end)} ${end.getUTCFullYear()}`;
+  if (period.start === period.end) return last;
+  if (sameYear && start.getUTCMonth() === end.getUTCMonth()) return `${start.getUTCDate()}–${last}`;
+  return `${start.getUTCDate()} ${sameYear ? periodMonthName(period) : monthYearLabel(period)} – ${last}`;
 }
 
 export function periodKey(period: Period): string {
-  if (period.start.slice(0, 7) === period.end.slice(0, 7)) return period.start.slice(0, 7);
-  return `${period.start}_${period.end}`;
+  const month = period.start.slice(0, 7);
+  return month === period.end.slice(0, 7) ? month : `${period.start}_${period.end}`;
 }
 
-export function previousMonth(period: Period): Period {
-  const start = requireDate(period.start);
-  const first = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1));
-  return { start: ymd(first), end: ymd(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), 0))) };
-}
-
-export const monthYearLabel = (period: Period) => {
-  const start = requireDate(period.start);
-  return `${monthName(start)} ${start.getUTCFullYear()}`;
-};
+export const previousMonth = (period: Period) => presetPeriod('month', -1, period.start);
 
 export function shortDate(date: string): string {
   const d = requireDate(date);
-  return `${d.getUTCDate()} ${monthName(d).slice(0, 3)}`;
+  return `${d.getUTCDate()} ${MONTH_NAME.format(d).slice(0, 3)}`;
 }
 
-export const periodMonthName = (period: Period) => monthName(requireDate(period.start));
-
-const toCents = (amount: number | string) => Math.round(Number(amount) * 100);
-
-const MAIN_IDS = new Set<AccountId>(MAIN_ACCOUNTS.map((a) => a.id));
-const RESERVE_IDS = new Set<AccountId>(RESERVE_ACCOUNTS.map((a) => a.id));
-
-export interface EntryEffect {
-  availableChange: number;
-  reserveChange: number;
-  moneyIn: number;
-  moneyOut: number;
-  movedToReserve: number;
-}
-
-export function entryEffect(tx: Transaction): EntryEffect {
-  const cents = toCents(tx.amount);
-  const legs: { account: AccountId; cents: number }[] =
-    tx.type === 'outflow' ? [{ account: tx.account_id, cents: -cents }] : [{ account: tx.account_id, cents }];
-  const source = tx.type === 'transfer' ? tx.from_account_id : null;
-  if (source) legs.push({ account: source, cents: -cents });
-
-  const sumOf = (ids: Set<AccountId>) => legs.reduce((s, l) => (ids.has(l.account) ? s + l.cents : s), 0);
-  const availableChange = sumOf(MAIN_IDS);
-  const reserveChange = sumOf(RESERVE_IDS);
-  const crossesReserve = !!source && availableChange !== 0;
+export function entryEffect(tx: Transaction) {
+  const changes = accountChanges(tx, Math.round(Number(tx.amount) * 100));
+  const sumOf = (inReserve: boolean) =>
+    changes.reduce(
+      (sum, [id, cents]) => (RESERVE_ACCOUNTS.some((a) => a.id === id) === inReserve ? sum + cents : sum),
+      0,
+    );
+  const availableChange = sumOf(false);
+  const crossesReserve = changes.length > 1 && availableChange !== 0;
   const external = crossesReserve ? 0 : availableChange;
   return {
     availableChange,
-    reserveChange,
+    reserveChange: sumOf(true),
     moneyIn: Math.max(external, 0),
     moneyOut: Math.max(-external, 0),
     movedToReserve: crossesReserve ? -availableChange : 0,
@@ -176,82 +127,52 @@ export interface ReportEntry {
   reserve: number;
 }
 
-export interface Report {
-  period: Period;
-  openingAvailable: number;
-  openingReserve: number;
-  closingAvailable: number;
-  closingReserve: number;
-  moneyIn: number;
-  moneyOut: number;
-  movedToReserve: number;
-  entryCount: number;
-  entries: ReportEntry[];
-  removedEntries: ReportEntry[];
-}
-
-const day = (tx: Transaction) => tx.date.slice(0, 10);
-
 const byChronology = (a: Transaction, b: Transaction) =>
   a.date.localeCompare(b.date) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
 
 /** All amounts are integer cents. */
-export function buildReport(period: Period, transactions: Transaction[]): Report {
+export function buildReport(period: Period, transactions: Transaction[]) {
+  const day = (tx: Transaction) => tx.date.slice(0, 10);
   const sorted = [...transactions].sort(byChronology);
-  const live = (tx: Transaction) => !tx.deleted;
-  const opening = sumEffects(sorted.filter((tx) => live(tx) && day(tx) < period.start));
-  let available = opening.availableChange;
-  let reserve = opening.reserveChange;
+  const balance = { available: 0, reserve: 0 };
   const totals = { moneyIn: 0, moneyOut: 0, movedToReserve: 0 };
-  const entries: ReportEntry[] = [];
-  const removedEntries: ReportEntry[] = [];
+  const apply = (tx: Transaction) => {
+    const effect = entryEffect(tx);
+    if (!tx.deleted) {
+      balance.available += effect.availableChange;
+      balance.reserve += effect.reserveChange;
+    }
+    return effect;
+  };
 
-  sorted
+  sorted.filter((tx) => day(tx) < period.start).forEach(apply);
+  const opening = { ...balance };
+
+  const rows = sorted
     .filter((tx) => day(tx) >= period.start && day(tx) <= period.end)
-    .forEach((tx, order) => {
-      const effect = entryEffect(tx);
-      if (live(tx)) {
-        available += effect.availableChange;
-        reserve += effect.reserveChange;
-        totals.moneyIn += effect.moneyIn;
-        totals.moneyOut += effect.moneyOut;
-        totals.movedToReserve += effect.movedToReserve;
+    .map((tx, order): ReportEntry => {
+      const { availableChange, reserveChange, ...flows } = apply(tx);
+      if (!tx.deleted) {
+        totals.moneyIn += flows.moneyIn;
+        totals.moneyOut += flows.moneyOut;
+        totals.movedToReserve += flows.movedToReserve;
       }
-      const row: ReportEntry = {
-        entry: tx,
-        title: entryTitle(tx, 'Transaction'),
-        removed: tx.deleted,
-        order,
-        availableChange: effect.availableChange,
-        reserveChange: effect.reserveChange,
-        available,
-        reserve,
-      };
-      (tx.deleted ? removedEntries : entries).push(row);
+      const title = entryTitle(tx, 'Transaction');
+      return { entry: tx, title, removed: tx.deleted, order, availableChange, reserveChange, ...balance };
     });
+  const entries = rows.filter((row) => !row.removed);
 
   return {
     period,
-    openingAvailable: opening.availableChange,
-    openingReserve: opening.reserveChange,
-    closingAvailable: available,
-    closingReserve: reserve,
+    openingAvailable: opening.available,
+    openingReserve: opening.reserve,
+    closingAvailable: balance.available,
+    closingReserve: balance.reserve,
     ...totals,
     entryCount: entries.length,
     entries,
-    removedEntries,
+    removedEntries: rows.filter((row) => row.removed),
   };
 }
 
-function sumEffects(transactions: Transaction[]) {
-  return transactions.reduce(
-    (sum, tx) => {
-      const e = entryEffect(tx);
-      return {
-        availableChange: sum.availableChange + e.availableChange,
-        reserveChange: sum.reserveChange + e.reserveChange,
-      };
-    },
-    { availableChange: 0, reserveChange: 0 },
-  );
-}
+export type Report = ReturnType<typeof buildReport>;

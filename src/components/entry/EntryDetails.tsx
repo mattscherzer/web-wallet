@@ -2,41 +2,19 @@ import { getAccountLabel, fromAccountLabel } from '../../domain/accounts';
 import { categoryLabel } from '../../domain/recordForm';
 import type { Transaction } from '../../domain/transaction';
 import { formatDate } from '../../utils/dateHelpers';
+import DetailList from '../DetailList';
 
-interface EntryDetailsProps {
-  tx: Transaction;
-}
-
-export default function EntryDetails({ tx }: EntryDetailsProps) {
+export default function EntryDetails({ tx }: { tx: Transaction }) {
   const isTransfer = tx.type === 'transfer';
   return (
-    <dl className="detail-list">
-      <div>
-        <dt>Date</dt>
-        <dd>{formatDate(tx.date)}</dd>
-      </div>
-      <div>
-        <dt>Account</dt>
-        <dd>{getAccountLabel(tx.account_id)}</dd>
-      </div>
-      {isTransfer && tx.from_account_id && (
-        <div>
-          <dt>From account</dt>
-          <dd>{fromAccountLabel(tx)}</dd>
-        </div>
-      )}
-      {!isTransfer && (
-        <div>
-          <dt>Category</dt>
-          <dd>{categoryLabel(tx.category)}</dd>
-        </div>
-      )}
-      {tx.notes && (
-        <div>
-          <dt>Notes</dt>
-          <dd>{tx.notes}</dd>
-        </div>
-      )}
-    </dl>
+    <DetailList
+      rows={[
+        ['Date', formatDate(tx.date)],
+        ['Account', getAccountLabel(tx.account_id)],
+        ['From account', isTransfer && !!tx.from_account_id && fromAccountLabel(tx)],
+        ['Category', !isTransfer && categoryLabel(tx.category)],
+        ['Notes', tx.notes || false],
+      ]}
+    />
   );
 }

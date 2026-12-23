@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useDeferredValue, useState } from 'react';
 import { Link } from 'react-router';
 import { Download, Search } from 'lucide-react';
 import { HistorySkeleton } from '../components/LoadingSkeletons';
@@ -10,11 +10,12 @@ import { getAccountLabel } from '../domain/accounts';
 import { entryTitle, historyTotals, type Transaction } from '../domain/transaction';
 import Amount from '../components/Amount';
 import StatusChip from '../components/StatusChip';
+import ToggleButton from '../components/ToggleButton';
 import TransactionIcon from '../components/TransactionIcon';
 import { formatCurrency, formatSignedCurrency } from '../utils/formatCurrency';
 import { getDateGroupLabel, groupByDate } from '../utils/dateHelpers';
 import { exportHistory } from '../hooks/exportHistory';
-import { availableDelta } from '../domain/recordForm';
+import { entryEffect } from '../domain/reports';
 import { useWallet } from '../wallet/useWallet';
 import { useAuth } from '../auth/useAuth';
 import { useOwnerConfirm } from '../auth/OwnerConfirm';
@@ -27,6 +28,9 @@ const FILTERS = [
 ] as const;
 type FilterType = (typeof FILTERS)[number]['id'];
 
+/** Drawing thousands of rows is slow, so these show at once and the rest follow in the background. */
+const FIRST_ROWS = 50;
+
 export default function HistoryPage() {
   const { current: wallet } = useWallet();
   const { can } = useAuth();
@@ -36,8 +40,10 @@ export default function HistoryPage() {
   const [showRemoved, setShowRemoved] = useState(false);
   const [exportFailed, setExportFailed] = useState(false);
   const { transactions, loaded, failed, refresh } = useFilteredTransactionsState(filter, searchQuery, showRemoved);
-  const grouped = groupByDate(transactions);
+  const hasDrawn = useDeferredValue(transactions.length > 0);
+  const listed = hasDrawn ? transactions : transactions.slice(0, FIRST_ROWS);
 
+  const narrowed = filter !== 'all' || searchQuery !== '';
   const totals = historyTotals(transactions);
 
   return (
@@ -83,26 +89,24 @@ export default function HistoryPage() {
 
           <div className="filter-pills">
             {FILTERS.map(({ id: f, label }) => (
-              <button
+              <ToggleButton
                 key={f}
-                type="button"
-                className={`filter-pill${filter === f ? ' filter-pill--active' : ''}`}
-                aria-pressed={filter === f}
+                className="filter-pill"
+                pressed={filter === f}
                 onClick={() => setFilter(f)}
                 id={`filter-${f}`}
               >
                 {label}
-              </button>
+              </ToggleButton>
             ))}
-            <button
-              type="button"
-              className={`filter-pill${showRemoved ? ' filter-pill--active' : ''}`}
-              aria-pressed={showRemoved}
+            <ToggleButton
+              className="filter-pill"
+              pressed={showRemoved}
               onClick={() => setShowRemoved((v) => !v)}
               id="filter-removed"
             >
               Removed
-            </button>
+            </ToggleButton>
           </div>
 
           {totals.count > 0 && (
@@ -114,8 +118,8 @@ export default function HistoryPage() {
 
           {transactions.length === 0 && (
             <div className="empty-state">
-              <p className="empty-state__text">{searchQuery ? 'No matching entries' : 'No entries yet'}</p>
-              {!searchQuery && (
+              <p className="empty-state__text">{narrowed ? 'No matching entries' : 'No entries yet'}</p>
+              {!narrowed && (
                 <>
                   <p className="empty-state__hint">
                     Money in, money out and transfers you record appear here, newest first.
@@ -128,21 +132,25 @@ export default function HistoryPage() {
             </div>
           )}
 
-          {Array.from(grouped.entries()).map(([date, txs]) => (
-            <div className="date-group" key={date}>
-              <div className="date-group__label">{getDateGroupLabel(date)}</div>
-              <div className="segmented-list">
-                {txs.map((tx) => (
-                  <HistoryRow key={tx.id} tx={tx} />
-                ))}
-              </div>
-            </div>
-          ))}
+          {transactions.length > 0 && <HistoryList entries={listed} />}
         </>
       )}
     </>
   );
 }
+
+const HistoryList = memo(function HistoryList({ entries }: { entries: Transaction[] }) {
+  return Array.from(groupByDate(entries).entries()).map(([date, txs]) => (
+    <div className="date-group" key={date}>
+      <div className="date-group__label">{getDateGroupLabel(date)}</div>
+      <div className="segmented-list">
+        {txs.map((tx) => (
+          <HistoryRow key={tx.id} tx={tx} />
+        ))}
+      </div>
+    </div>
+  ));
+});
 
 function HistoryRow({ tx }: { tx: Transaction }) {
   const isTransfer = tx.type === 'transfer';
@@ -151,14 +159,7 @@ function HistoryRow({ tx }: { tx: Transaction }) {
   const where = isTransfer ? '' : `${tx.type === 'inflow' ? 'Into' : 'From'} ${getAccountLabel(tx.account_id)}`;
   const meta = [where, tx.notes].filter(Boolean).join(' · ');
 
-  const delta = isTransfer
-    ? availableDelta({
-        type: 'transfer',
-        amount: Number(tx.amount),
-        accountId: tx.account_id,
-        fromAccountId: tx.from_account_id,
-      })
-    : null;
+  const delta = isTransfer ? entryEffect(tx).availableChange / 100 : null;
 
   return (
     <div className={`transaction-item${tx.deleted ? ' transaction-item--removed' : ''}`}>

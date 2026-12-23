@@ -3,14 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import { AuthProvider } from '../auth/AuthProvider';
-import {
-  createFakeSupabase,
-  FAKE_MEMBERS,
-  FAKE_PERMISSIONS,
-  FAKE_PROFILES,
-  FAKE_USERS,
-  type FakeSupabase,
-} from '../test/fakeSupabase';
+import { fakeWithUsers, ref } from '../test/fakeSupabase';
 import { transactionRows } from '../test/transactionsTestKit';
 import { walletApp } from '../test/walletTestKit';
 import WalletSwitcher from '../components/WalletSwitcher';
@@ -18,16 +11,10 @@ import EntryPage from './EntryPage';
 import HistoryPage from './HistoryPage';
 import MorePage from './MorePage';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
 beforeEach(() => {
-  ref.fake = createFakeSupabase(
-    { ...transactionRows(), profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
-    { users: FAKE_USERS },
-  );
+  ref.fake = fakeWithUsers(transactionRows());
 });
 afterEach(cleanup);
 

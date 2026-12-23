@@ -1,11 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeSupabase, FAKE_USERS, twoWalletRows, type FakeSupabase } from '../test/fakeSupabase';
+import { createFakeSupabase, FAKE_USERS, ref, twoWalletRows } from '../test/fakeSupabase';
 import { createWallet } from './wallets';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('./supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('./supabase', () => import('../test/fakeSupabase'));
 
 beforeEach(() => {
   ref.fake = createFakeSupabase({ ...twoWalletRows(), wallet_members: [] }, { users: FAKE_USERS });

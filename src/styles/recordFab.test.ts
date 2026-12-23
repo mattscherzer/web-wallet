@@ -1,32 +1,8 @@
 /// <reference types="node" />
-import { readCss } from '../test/readCss';
+import { cssBlocks as blocks, readCss, withoutComments } from '../test/readCss';
 import { describe, expect, it } from 'vitest';
 
-const css = readCss().replace(/\/\*[\s\S]*?\*\//g, '');
-
-function blocks(text: string): Array<[string, string]> {
-  const out: Array<[string, string]> = [];
-  let depth = 0;
-  let start = 0;
-  let headerStart = 0;
-  let header = '';
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '{') {
-      if (depth === 0) {
-        header = text.slice(headerStart, i).trim();
-        start = i + 1;
-      }
-      depth++;
-    } else if (text[i] === '}') {
-      depth--;
-      if (depth === 0) {
-        out.push([header, text.slice(start, i)]);
-        headerStart = i + 1;
-      }
-    }
-  }
-  return out;
-}
+const css = withoutComments(readCss());
 
 const top = blocks(css);
 const motionOk = blocks(

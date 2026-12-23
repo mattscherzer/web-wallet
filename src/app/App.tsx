@@ -3,7 +3,6 @@ import { BrowserRouter, Navigate, Routes, Route } from 'react-router';
 import Layout from '../components/Layout';
 import { WalletProvider } from '../wallet/WalletProvider';
 import { WalletGate } from './WalletGate';
-import { legacyRedirect } from '../components/recordMenu';
 import { AuthProvider } from '../auth/AuthProvider';
 import { AuthGate } from './AuthGate';
 import { OwnerConfirmProvider } from '../auth/OwnerConfirm';
@@ -26,9 +25,9 @@ export function AppRoutes() {
           <Route index element={<DashboardPage />} />
           <Route path="record" element={<RecordPage />} />
           <Route path="recorded/:id" element={<RecordedPage />} />
-          {['add', 'withdraw', 'transfer'].map((old) => (
-            <Route key={old} path={old} element={<Navigate to={legacyRedirect(`/${old}`) ?? '/record'} replace />} />
-          ))}
+          <Route path="add" element={<Navigate to="/record?type=in" replace />} />
+          <Route path="withdraw" element={<Navigate to="/record?type=out" replace />} />
+          <Route path="transfer" element={<Navigate to="/record?type=transfer" replace />} />
           <Route path="history" element={<HistoryPage />} />
           <Route path="history/:id" element={<EntryPage />} />
           <Route path="reports" element={<ReportsPage />} />

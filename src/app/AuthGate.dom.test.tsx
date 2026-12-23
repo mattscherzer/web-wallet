@@ -2,30 +2,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import {
-  createFakeSupabase,
-  FAKE_MEMBERS,
-  FAKE_PERMISSIONS,
-  FAKE_PROFILES,
-  FAKE_USERS,
-  twoWalletRows,
-  type FakeSupabase,
-} from '../test/fakeSupabase';
+import { fakeWithUsers, ref, twoWalletRows } from '../test/fakeSupabase';
 import { CURRENT_WALLET_KEY } from '../wallet/walletStore';
 import { AuthProvider } from '../auth/AuthProvider';
 import { AuthGate } from './AuthGate';
 import { useAuth } from '../auth/useAuth';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
 beforeEach(() => {
-  ref.fake = createFakeSupabase(
-    { ...twoWalletRows(), profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
-    { users: FAKE_USERS },
-  );
+  ref.fake = fakeWithUsers(twoWalletRows());
   localStorage.clear();
 });
 afterEach(cleanup);

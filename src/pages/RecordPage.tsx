@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useFocusOnRound } from '../hooks/useFocusOnRound';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Calculator, X } from 'lucide-react';
@@ -9,7 +9,6 @@ import { getTodayString } from '../utils/dateHelpers';
 import { formatCurrency } from '../utils/formatCurrency';
 import { wouldOverdraw } from '../domain/overdraw';
 import {
-  CATEGORIES,
   TYPE_PARAMS,
   descriptionLabel,
   initialRecordForm,
@@ -24,7 +23,7 @@ import {
 import ErrorSummary from '../components/ErrorSummary';
 import FormError from '../components/FormError';
 import CashCalculator from '../components/CashCalculator';
-import AccountChoices from '../components/record/AccountChoices';
+import AccountFields from '../components/record/AccountFields';
 import BalancePreview from '../components/record/BalancePreview';
 import { useUnlock } from '../auth/unlockContext';
 
@@ -68,47 +67,61 @@ export default function RecordPage() {
     setForm((f) => switchRecordType(f, type));
   };
 
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (saving || !requireUnlocked()) return;
     setSaveError(null);
     const found = validateRecord(form);
     setErrors(found);
-    if (found.length > 0) {
-      setErrorRound((n) => n + 1);
-      return;
-    }
-    void save();
-  };
-
-  const save = async () => {
+    if (found.length > 0) return setErrorRound((n) => n + 1);
     setSaving(true);
     try {
-      const id = await create(form);
-      navigate(`/recorded/${id}`);
+      navigate(`/recorded/${await create(form)}`);
     } catch {
       setSaveError(SAVE_FAILED);
       setSaving(false);
     }
   };
 
-  const errorFor = (field: FieldError['field']) => errors.find((e) => e.field === field)?.message;
-  const fieldProps = (field: FieldError['field']) => ({
-    id: FIELD_IDS[field],
-    'aria-invalid': errorFor(field) ? true : undefined,
-    'aria-describedby': errorFor(field) ? `${FIELD_IDS[field]}-error` : undefined,
-  });
-  const message = (field: FieldError['field']) =>
-    errorFor(field) && (
-      <p id={`${FIELD_IDS[field]}-error`} className="field-error">
-        {errorFor(field)}
-      </p>
+  const message = (field: FieldError['field']) => {
+    const error = errors.find((e) => e.field === field);
+    return (
+      error && (
+        <p id={`${FIELD_IDS[field]}-error`} className="field-error">
+          {error.message}
+        </p>
+      )
     );
+  };
+  const input = (field: 'amount' | 'description' | 'date', className = 'form-input') => {
+    const invalid = errors.some((e) => e.field === field);
+    return {
+      id: FIELD_IDS[field],
+      'aria-invalid': invalid || undefined,
+      'aria-describedby': invalid ? `${FIELD_IDS[field]}-error` : undefined,
+      className,
+      value: form[field],
+      onChange: (e: { target: { value: string } }) => set({ [field]: e.target.value }),
+    };
+  };
+  const field = (id: 'amount' | 'description' | 'date', label: string, control: ReactNode) => (
+    <div className="form-section">
+      <label className="form-label" htmlFor={FIELD_IDS[id]}>
+        {label}
+      </label>
+      {control}
+      {message(id)}
+      {id === 'amount' && form.type === 'inflow' && (
+        <button type="button" className="btn--cash-calc" onClick={() => setShowCount(true)}>
+          <Calculator size={18} aria-hidden="true" />
+          Count cash
+        </button>
+      )}
+    </div>
+  );
 
-  const isTransfer = form.type === 'transfer';
   const overdraws =
     form.type === 'outflow' && wouldOverdraw(loadedBalances?.[form.accountId] ?? null, parseAmount(form.amount));
-  const categories = form.type === 'transfer' ? [] : CATEGORIES[form.type];
 
   return (
     <div className="record">
@@ -138,113 +151,27 @@ export default function RecordPage() {
           ))}
         </div>
 
-        <div className="form-section">
-          <label className="form-label" htmlFor={FIELD_IDS.amount}>
-            Amount
-          </label>
+        {field(
+          'amount',
+          'Amount',
           <div className="amount-field">
             <span className="amount-field__sign" aria-hidden="true">
               {form.type === 'outflow' ? '−€' : '€'}
             </span>
             <input
-              {...fieldProps('amount')}
+              {...input('amount', 'amount-field__value num')}
               type="text"
               inputMode="decimal"
-              className="amount-field__value num"
               placeholder="0.00"
               autoComplete="off"
-              value={form.amount}
-              onChange={(e) => set({ amount: e.target.value })}
             />
-          </div>
-          {message('amount')}
-          {form.type === 'inflow' && (
-            <button type="button" className="btn--cash-calc" onClick={() => setShowCount(true)}>
-              <Calculator size={18} aria-hidden="true" />
-              Count cash
-            </button>
-          )}
-        </div>
-
-        {isTransfer ? (
-          <>
-            <div className="form-section">
-              <span className="form-label">From account</span>
-              <AccountChoices
-                name="From account"
-                value={form.fromAccountId}
-                onPick={(id) => set({ fromAccountId: id })}
-              />
-            </div>
-            <div className="form-section">
-              <span className="form-label">To account</span>
-              <AccountChoices
-                name="To account"
-                value={form.accountId}
-                onPick={(id) => set({ accountId: id })}
-                invalidId={FIELD_IDS.accountId}
-              />
-              {message('accountId')}
-            </div>
-          </>
-        ) : (
-          <div className="form-section">
-            <span className="form-label">{form.type === 'inflow' ? 'Into account' : 'From account'}</span>
-            <AccountChoices
-              name={form.type === 'inflow' ? 'Into account' : 'From account'}
-              value={form.accountId}
-              onPick={(id) => set({ accountId: id })}
-            />
-          </div>
+          </div>,
         )}
 
-        {!isTransfer && (
-          <div className="form-section">
-            <span className="form-label">Category</span>
-            <div className="choice-group" role="radiogroup" aria-label="Category">
-              {categories.map((c) => (
-                <label key={c.id} className={`choice${form.category === c.id ? ' choice--on' : ''}`}>
-                  <input
-                    type="radio"
-                    name="category"
-                    value={c.id}
-                    checked={form.category === c.id}
-                    onChange={() => set({ category: c.id })}
-                  />
-                  <span>{c.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-        )}
+        <AccountFields form={form} set={set} toId={FIELD_IDS.accountId} toError={message('accountId')} />
 
-        <div className="form-section">
-          <label className="form-label" htmlFor={FIELD_IDS.description}>
-            {descriptionLabel(form)}
-          </label>
-          <input
-            {...fieldProps('description')}
-            type="text"
-            className="form-input"
-            value={form.description}
-            onChange={(e) => set({ description: e.target.value })}
-          />
-          {message('description')}
-        </div>
-
-        <div className="form-section">
-          <label className="form-label" htmlFor={FIELD_IDS.date}>
-            Date
-          </label>
-          <input
-            {...fieldProps('date')}
-            type="date"
-            className="form-input"
-            value={form.date}
-            onChange={(e) => set({ date: e.target.value })}
-          />
-          {message('date')}
-        </div>
+        {field('description', descriptionLabel(form), <input {...input('description')} type="text" />)}
+        {field('date', 'Date', <input {...input('date')} type="date" />)}
 
         <BalancePreview form={form} balances={loadedBalances} />
 
@@ -259,11 +186,9 @@ export default function RecordPage() {
         </button>
       </form>
 
-      <CashCalculator
-        isOpen={showCount}
-        onClose={() => setShowCount(false)}
-        onApply={(total) => set({ amount: total.toFixed(2) })}
-      />
+      {showCount && (
+        <CashCalculator onClose={() => setShowCount(false)} onApply={(total) => set({ amount: total.toFixed(2) })} />
+      )}
     </div>
   );
 }

@@ -2,38 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import {
-  createFakeSupabase,
-  FAKE_MEMBERS,
-  FAKE_PERMISSIONS,
-  FAKE_PROFILES,
-  FAKE_USERS,
-  STAFF_LOGIN_OK,
-  twoWalletRows,
-  type FakeSupabase,
-} from '../test/fakeSupabase';
-import { refused } from '../test/lockTestKit';
+import { fakeWithUsers, ref, STAFF_LOGIN_OK, twoWalletRows } from '../test/fakeSupabase';
+import { acceptOnlyAnnasPin, refused } from '../test/lockTestKit';
 import { AuthProvider } from './AuthProvider';
 import { AuthGate } from '../app/AuthGate';
 import { LAST_STAFF_KEY } from './lastStaff';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
 beforeEach(() => {
   localStorage.clear();
-  ref.fake = createFakeSupabase(
-    { ...twoWalletRows(), profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
-    { users: FAKE_USERS },
-  );
-  ref.fake.answerFunction('staff-login', (body) => {
-    const { username, pin } = body as { username: string; pin: string };
-    return username === 'anna' && pin === '123456'
-      ? { data: STAFF_LOGIN_OK }
-      : refused(401, { error: 'Wrong username or PIN' });
-  });
+  ref.fake = fakeWithUsers(twoWalletRows());
+  acceptOnlyAnnasPin(STAFF_LOGIN_OK);
 });
 afterEach(cleanup);
 

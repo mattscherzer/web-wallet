@@ -6,6 +6,7 @@ import { useEntry } from '../hooks/useEntry';
 import { useTransactionCommands } from '../hooks/useTransactionCommands';
 import FormError from '../components/FormError';
 import Amount from '../components/Amount';
+import DetailList from '../components/DetailList';
 import LoadFailed from '../components/LoadFailed';
 import PageLoading from '../components/PageLoading';
 import { formatDate, formatTime } from '../utils/dateHelpers';
@@ -47,38 +48,16 @@ export default function RecordedPage() {
         <p className="receipt__amount">
           <Amount type={tx.type} amount={Number(tx.amount)} />
         </p>
-        <dl className="detail-list">
-          {isTransfer && (
-            <div>
-              <dt>From</dt>
-              <dd>{fromAccountLabel(tx)}</dd>
-            </div>
-          )}
-          <div>
-            <dt>{isTransfer ? 'To' : tx.type === 'inflow' ? 'Into' : 'From'}</dt>
-            <dd>{getAccountLabel(tx.account_id)}</dd>
-          </div>
-          {!isTransfer && (
-            <div>
-              <dt>Category</dt>
-              <dd>{categoryLabel(tx.category)}</dd>
-            </div>
-          )}
-          <div>
-            <dt>Date</dt>
-            <dd>{formatDate(tx.date)}</dd>
-          </div>
-          {tx.notes && (
-            <div>
-              <dt>Notes</dt>
-              <dd>{tx.notes}</dd>
-            </div>
-          )}
-          <div>
-            <dt>Recorded</dt>
-            <dd>at {formatTime(tx.created_at)}</dd>
-          </div>
-        </dl>
+        <DetailList
+          rows={[
+            ['From', isTransfer ? fromAccountLabel(tx) : tx.type === 'outflow' && getAccountLabel(tx.account_id)],
+            [isTransfer ? 'To' : 'Into', tx.type !== 'outflow' && getAccountLabel(tx.account_id)],
+            ['Category', !isTransfer && categoryLabel(tx.category)],
+            ['Date', formatDate(tx.date)],
+            ['Notes', tx.notes || false],
+            ['Recorded', `at ${formatTime(tx.created_at)}`],
+          ]}
+        />
       </div>
 
       {problem && <FormError>{problem}</FormError>}

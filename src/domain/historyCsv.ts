@@ -1,53 +1,16 @@
-import { MAIN_ACCOUNTS, RESERVE_ACCOUNTS } from './accounts';
 import type { Transaction } from './transaction';
 import { authorLabel } from './authorLabel';
-import { csvText, whatText } from './csvCells';
+import { csvMoney, csvText, whatText } from './csvCells';
+import { entryEffect } from './reports';
 
 export const HISTORY_CSV_HEADER = ['Date', 'In', 'Out', 'What', 'Balance', 'Prudent Reserve', 'Created by'];
 
-interface MoneyEffect {
-  displayIn: string;
-  displayOut: string;
-  mainDelta: number;
-  reserveDelta: number;
-}
-
-const inMain = (id?: string | null) => !!id && MAIN_ACCOUNTS.some((a) => a.id === id);
-const inReserve = (id?: string | null) => !!id && RESERVE_ACCOUNTS.some((a) => a.id === id);
-
-const NO_EFFECT: MoneyEffect = { displayIn: '', displayOut: '', mainDelta: 0, reserveDelta: 0 };
-
-function transferEffect(tx: Transaction): MoneyEffect | null {
-  const isMainDest = inMain(tx.account_id);
-  const isReserveDest = inReserve(tx.account_id);
-  const isMainSrc = inMain(tx.from_account_id);
-  const isReserveSrc = inReserve(tx.from_account_id);
-  const shown = tx.amount.toFixed(2);
-
-  if (isMainSrc && isReserveDest) {
-    return { ...NO_EFFECT, displayOut: shown, mainDelta: -tx.amount, reserveDelta: tx.amount };
-  }
-  if (isReserveSrc && isMainDest) {
-    return { ...NO_EFFECT, displayIn: shown, mainDelta: tx.amount, reserveDelta: -tx.amount };
-  }
-  if ((isMainSrc && isMainDest) || (isReserveSrc && isReserveDest)) return null;
-  return NO_EFFECT;
-}
-
-function moneyEffect(tx: Transaction): MoneyEffect | null {
-  if (tx.type === 'transfer') return transferEffect(tx);
-  if (tx.type !== 'inflow' && tx.type !== 'outflow') return NO_EFFECT;
-
-  const isMainDest = inMain(tx.account_id);
-  const isReserveDest = inReserve(tx.account_id);
-  const sign = tx.type === 'inflow' ? 1 : -1;
-  const shown = isMainDest || isReserveDest ? tx.amount.toFixed(2) : '';
-  return {
-    displayIn: sign > 0 ? shown : '',
-    displayOut: sign > 0 ? '' : shown,
-    mainDelta: isMainDest ? sign * tx.amount : 0,
-    reserveDelta: isReserveDest ? sign * tx.amount : 0,
-  };
+/** In cents. Null for a transfer that stays within the available accounts or within the reserve. */
+function moneyEffect(tx: Transaction) {
+  const { availableChange: main, reserveChange: reserve } = entryEffect(tx);
+  if (tx.type !== 'transfer') return { shown: main || reserve, main, reserve };
+  if (!tx.from_account_id) return { shown: 0, main: 0, reserve: 0 };
+  return main === 0 ? null : { shown: main, main, reserve };
 }
 
 function shortDate(date: string): string {
@@ -67,16 +30,16 @@ export function buildHistoryCsvRows(transactions: Transaction[]): string[][] {
     const effect = moneyEffect(tx);
     if (!effect) continue;
 
-    mainBalance += effect.mainDelta;
-    reserveBalance += effect.reserveDelta;
+    mainBalance += effect.main;
+    reserveBalance += effect.reserve;
 
     rows.push([
       shortDate(tx.date),
-      effect.displayIn,
-      effect.displayOut,
+      effect.shown > 0 ? csvMoney(effect.shown) : '',
+      effect.shown < 0 ? csvMoney(-effect.shown) : '',
       csvText(whatText(tx)),
-      mainBalance.toFixed(2),
-      `+${reserveBalance.toFixed(2)}`,
+      csvMoney(mainBalance),
+      `+${csvMoney(reserveBalance)}`,
       csvText(authorLabel(tx)),
     ]);
   }

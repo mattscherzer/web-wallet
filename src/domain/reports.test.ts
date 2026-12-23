@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Transaction } from './transaction';
+import { txFactory } from '../test/txFactory';
 import {
   buildReport,
   parseDate,
@@ -15,23 +15,7 @@ import {
   validatePeriod,
 } from './reports';
 
-let seq = 0;
-function tx(overrides: Partial<Transaction> & Pick<Transaction, 'type' | 'amount' | 'account_id'>): Transaction {
-  seq += 1;
-  return {
-    id: `tx-${String(seq).padStart(4, '0')}`,
-    wallet_id: 'w1',
-    date: '2026-09-10',
-    from_account_id: null,
-    category: 'other',
-    notes: '',
-    reason: null,
-    created_at: '2026-09-10T10:00:00Z',
-    updated_at: '2026-09-10T10:00:00Z',
-    deleted: false,
-    ...overrides,
-  };
-}
+const { inflow, outflow, transfer } = txFactory('2026-09-10');
 
 const TODAY = '2026-09-24';
 const SEPTEMBER = { start: '2026-09-01', end: '2026-09-24' };
@@ -136,13 +120,13 @@ describe('period labels', () => {
 
 describe('buildReport', () => {
   const designExample = () => [
-    tx({ type: 'inflow', amount: 1000, account_id: 'bank', date: '2026-08-15' }),
-    tx({ type: 'inflow', amount: 64.4, account_id: 'cash', date: '2026-08-20' }),
-    tx({ type: 'inflow', amount: 550, account_id: 'prudent_reserve', date: '2026-08-21' }),
-    tx({ type: 'inflow', amount: 200.9, account_id: 'bank', date: '2026-09-03' }),
-    tx({ type: 'inflow', amount: 95, account_id: 'paypal', date: '2026-09-05' }),
-    tx({ type: 'outflow', amount: 100, account_id: 'cash', date: '2026-09-08' }),
-    tx({ type: 'transfer', amount: 50, account_id: 'prudent_reserve', from_account_id: 'bank', date: '2026-09-12' }),
+    inflow('bank', 1000, { date: '2026-08-15' }),
+    inflow('cash', 64.4, { date: '2026-08-20' }),
+    inflow('prudent_reserve', 550, { date: '2026-08-21' }),
+    inflow('bank', 200.9, { date: '2026-09-03' }),
+    inflow('paypal', 95, { date: '2026-09-05' }),
+    outflow('cash', 100, { date: '2026-09-08' }),
+    transfer('bank', 'prudent_reserve', 50, { date: '2026-09-12' }),
   ];
 
   it('reproduces the design example', () => {
@@ -175,20 +159,17 @@ describe('buildReport', () => {
   });
 
   it('orders entries on the same day by creation time, whatever order they arrive in', () => {
-    const later = tx({ type: 'inflow', amount: 5, account_id: 'cash', created_at: '2026-09-10T12:00:00Z' });
-    const earlier = tx({ type: 'inflow', amount: 3, account_id: 'cash', created_at: '2026-09-10T09:00:00Z' });
+    const later = inflow('cash', 5, { created_at: '2026-09-10T12:00:00Z' });
+    const earlier = inflow('cash', 3, { created_at: '2026-09-10T09:00:00Z' });
     const r = buildReport(SEPTEMBER, [later, earlier]);
     expect(r.entries.map((e) => e.entry.id)).toEqual([earlier.id, later.id]);
   });
 
   it('leaves removed entries out of totals and balances but lists them apart', () => {
-    const removed = tx({ type: 'inflow', amount: 999, account_id: 'cash', date: '2026-09-04', deleted: true });
-    const before = tx({ type: 'inflow', amount: 999, account_id: 'cash', date: '2026-08-04', deleted: true });
+    const removed = inflow('cash', 999, { date: '2026-09-04', deleted: true });
+    const before = inflow('cash', 999, { date: '2026-08-04', deleted: true });
     const r = buildReport(SEPTEMBER, [...designExample(), removed, before]);
-    expect(r.openingAvailable).toBe(106440);
-    expect(r.moneyIn).toBe(29590);
-    expect(r.closingAvailable).toBe(121030);
-    expect(r.entryCount).toBe(4);
+    expect(r).toMatchObject({ openingAvailable: 106440, moneyIn: 29590, closingAvailable: 121030, entryCount: 4 });
     expect(r.removedEntries).toHaveLength(1);
     expect(r.removedEntries[0]).toMatchObject({ removed: true, available: 126530 });
     expect(r.entries.some((e) => e.entry.id === removed.id)).toBe(false);
@@ -196,66 +177,60 @@ describe('buildReport', () => {
 
   it('does not change totals for transfers within Available or within the reserve', () => {
     const r = buildReport(SEPTEMBER, [
-      tx({ type: 'inflow', amount: 100, account_id: 'cash', date: '2026-08-01' }),
-      tx({ type: 'inflow', amount: 40, account_id: 'prudent_reserve', date: '2026-08-01' }),
-      tx({ type: 'transfer', amount: 30, account_id: 'bank', from_account_id: 'cash' }),
+      inflow('cash', 100, { date: '2026-08-01' }),
+      inflow('prudent_reserve', 40, { date: '2026-08-01' }),
+      transfer('cash', 'bank', 30),
     ]);
-    expect(r).toMatchObject({
-      moneyIn: 0,
-      moneyOut: 0,
-      movedToReserve: 0,
-      closingAvailable: 10000,
-      closingReserve: 4000,
-    });
-    expect(r.entryCount).toBe(1);
+    expect(r).toMatchObject({ moneyIn: 0, moneyOut: 0, movedToReserve: 0, entryCount: 1 });
+    expect(r).toMatchObject({ closingAvailable: 10000, closingReserve: 4000 });
     expect(r.entries[0]).toMatchObject({ availableChange: 0, reserveChange: 0 });
   });
 
   it('counts a move out of the reserve as negative moved to reserve', () => {
     const r = buildReport(SEPTEMBER, [
-      tx({ type: 'inflow', amount: 100, account_id: 'prudent_reserve', date: '2026-08-01' }),
-      tx({ type: 'transfer', amount: 60, account_id: 'cash', from_account_id: 'prudent_reserve' }),
+      inflow('prudent_reserve', 100, { date: '2026-08-01' }),
+      transfer('prudent_reserve', 'cash', 60),
     ]);
     expect(r).toMatchObject({ movedToReserve: -6000, moneyIn: 0, closingAvailable: 6000, closingReserve: 4000 });
   });
 
   it('changes only the reserve for money paid in or out of it directly', () => {
     const r = buildReport(SEPTEMBER, [
-      tx({ type: 'inflow', amount: 70, account_id: 'prudent_reserve' }),
-      tx({ type: 'outflow', amount: 20, account_id: 'prudent_reserve', date: '2026-09-11' }),
+      inflow('prudent_reserve', 70),
+      outflow('prudent_reserve', 20, { date: '2026-09-11' }),
     ]);
     expect(r).toMatchObject({ moneyIn: 0, moneyOut: 0, movedToReserve: 0, closingAvailable: 0, closingReserve: 5000 });
     expect(r.entryCount).toBe(2);
   });
 
   it('reports zeros and an empty list for a period with no entries', () => {
-    const r = buildReport(SEPTEMBER, [tx({ type: 'inflow', amount: 12.34, account_id: 'cash', date: '2026-08-31' })]);
+    const r = buildReport(SEPTEMBER, [inflow('cash', 12.34, { date: '2026-08-31' })]);
     expect(r).toMatchObject({ openingAvailable: 1234, closingAvailable: 1234, entryCount: 0, entries: [] });
   });
 
   it('includes entries on both boundary days and excludes the days around them', () => {
     const r = buildReport({ start: '2026-09-10', end: '2026-09-20' }, [
-      tx({ type: 'inflow', amount: 1, account_id: 'cash', date: '2026-09-09' }),
-      tx({ type: 'inflow', amount: 2, account_id: 'cash', date: '2026-09-10' }),
-      tx({ type: 'inflow', amount: 4, account_id: 'cash', date: '2026-09-20' }),
-      tx({ type: 'inflow', amount: 8, account_id: 'cash', date: '2026-09-21' }),
+      inflow('cash', 1, { date: '2026-09-09' }),
+      inflow('cash', 2, { date: '2026-09-10' }),
+      inflow('cash', 4, { date: '2026-09-20' }),
+      inflow('cash', 8, { date: '2026-09-21' }),
     ]);
     expect(r).toMatchObject({ openingAvailable: 100, moneyIn: 600, closingAvailable: 700, entryCount: 2 });
   });
 
   it('includes a leap day in a February period', () => {
     const r = buildReport(presetPeriod('month', -1, '2028-03-10'), [
-      tx({ type: 'inflow', amount: 5, account_id: 'cash', date: '2028-02-29' }),
-      tx({ type: 'inflow', amount: 7, account_id: 'cash', date: '2028-03-01' }),
+      inflow('cash', 5, { date: '2028-02-29' }),
+      inflow('cash', 7, { date: '2028-03-01' }),
     ]);
     expect(r.moneyIn).toBe(500);
   });
 
   it('stays exact in cents where floats drift', () => {
     const r = buildReport(SEPTEMBER, [
-      tx({ type: 'inflow', amount: 0.1, account_id: 'cash' }),
-      tx({ type: 'inflow', amount: 0.2, account_id: 'cash' }),
-      tx({ type: 'inflow', amount: '1.15' as unknown as number, account_id: 'cash' }),
+      inflow('cash', 0.1),
+      inflow('cash', 0.2),
+      inflow('cash', '1.15' as unknown as number),
     ]);
     expect(r.moneyIn).toBe(145);
   });

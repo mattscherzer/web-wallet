@@ -4,28 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router';
 import { AuthProvider } from '../auth/AuthProvider';
 import { OwnerConfirmProvider } from '../auth/OwnerConfirm';
-import {
-  createFakeSupabase,
-  FAKE_MEMBERS,
-  FAKE_PERMISSIONS,
-  FAKE_PROFILES,
-  FAKE_USERS,
-  twoWalletRows,
-  type FakeSupabase,
-} from '../test/fakeSupabase';
+import { fakeWithUsers, ref, twoWalletRows } from '../test/fakeSupabase';
 import AdminPage from './AdminPage';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 vi.mock('../db/ownerPassword', () => ({ checkOwnerPassword: async (_e: string, p: string) => p === 'owner-pw' }));
 
 beforeEach(() => {
-  ref.fake = createFakeSupabase(
-    { ...twoWalletRows(), profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
-    { users: FAKE_USERS },
-  );
+  ref.fake = fakeWithUsers(twoWalletRows());
   const staff = [{ user_id: 'u-anna', username: 'anna', display_name: 'Anna', wallet_id: 'wa', disabled: false }];
   ref.fake.answerFunction('staff-admin', (body) => {
     const b = body as { action: string; user_id?: string };

@@ -1,30 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import {
-  createFakeSupabase,
-  FAKE_MEMBERS,
-  FAKE_PERMISSIONS,
-  FAKE_PROFILES,
-  FAKE_USERS,
-  type FakeSupabase,
-} from '../test/fakeSupabase';
+import { fakeWithUsers, ref } from '../test/fakeSupabase';
 import { transactionRows } from '../test/transactionsTestKit';
 import { findSheet, lockApp, noSheet, pass, pressPin, rememberStaff, shell } from '../test/lockTestKit';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 vi.mock('../db/ownerPassword', () => ({ checkOwnerPassword: async (_e: string, p: string) => p === 'owner-pw' }));
 
 beforeEach(() => {
   localStorage.clear();
   rememberStaff();
-  ref.fake = createFakeSupabase(
-    { ...transactionRows(), profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
-    { users: FAKE_USERS },
-  );
+  ref.fake = fakeWithUsers(transactionRows());
   ref.fake.answerFunction('staff-admin', () => ({ data: { staff: [] } }));
 });
 afterEach(cleanup);

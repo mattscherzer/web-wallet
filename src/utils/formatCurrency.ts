@@ -5,7 +5,9 @@ function deviceLocale(): string {
   return (typeof navigator !== 'undefined' && navigator?.language) || FALLBACK_LOCALE;
 }
 
-function formatAbsolute(amount: number, locale: string): string {
+const formatters = new Map<string, Intl.NumberFormat>();
+
+function createFormatter(locale: string): Intl.NumberFormat {
   const options: Intl.NumberFormatOptions = {
     style: 'currency',
     currency: 'EUR',
@@ -13,10 +15,16 @@ function formatAbsolute(amount: number, locale: string): string {
     maximumFractionDigits: 2,
   };
   try {
-    return new Intl.NumberFormat(locale, options).format(amount);
+    return new Intl.NumberFormat(locale, options);
   } catch {
-    return new Intl.NumberFormat(FALLBACK_LOCALE, options).format(amount);
+    return new Intl.NumberFormat(FALLBACK_LOCALE, options);
   }
+}
+
+function formatAbsolute(amount: number, locale: string): string {
+  const formatter = formatters.get(locale) ?? createFormatter(locale);
+  formatters.set(locale, formatter);
+  return formatter.format(amount);
 }
 
 function toCents(amount: number): number {

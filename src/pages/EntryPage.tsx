@@ -58,10 +58,10 @@ export default function EntryPage() {
     }
   };
 
-  const openEdit = () => {
+  const open = (next: Sheet) => {
     if (!requireUnlocked()) return;
     setProblem(null);
-    setSheet('edit');
+    setSheet(next);
   };
 
   const history = [...audit].reverse();
@@ -90,12 +90,8 @@ export default function EntryPage() {
         removed={tx.deleted}
         canRestore={can('restore_entry')}
         canRemove={canRemoveEntry({ can, userId: user?.id, tx })}
-        onEdit={openEdit}
-        onRemove={() => {
-          if (!requireUnlocked()) return;
-          setProblem(null);
-          setSheet('remove');
-        }}
+        onEdit={() => open('edit')}
+        onRemove={() => open('remove')}
         onRestore={() =>
           void confirmOwner().then((ok) => {
             if (ok) return run(() => restore(tx.id));
@@ -109,7 +105,6 @@ export default function EntryPage() {
           reasons={REMOVE_REASONS}
           reasonLabel="Reason for removing"
           confirmLabel="Remove entry"
-          withNote
           error={problem}
           onCancel={() => setSheet(null)}
           onConfirm={(reason, note) => void run(() => remove(tx.id, reason, note))}
@@ -125,7 +120,7 @@ export default function EntryPage() {
           tx={tx}
           error={problem}
           onCancel={() => setSheet(null)}
-          onSave={(updates, reason) => void run(() => update(tx.id, updates, reason))}
+          onSave={(updates, reason, note) => void run(() => update(tx.id, updates, reason, note))}
         />
       )}
     </div>

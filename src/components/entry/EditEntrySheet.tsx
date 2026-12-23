@@ -1,18 +1,39 @@
-import { useState } from 'react';
-import { EDIT_REASONS, validateEntryEdit, type Transaction } from '../../domain/transaction';
-import { parseAmount } from '../../domain/recordForm';
+import { useState, type InputHTMLAttributes } from 'react';
+import { editProblem, editUpdates, toForm } from '../../domain/entryEdit';
+import { descriptionLabel, type RecordForm } from '../../domain/recordForm';
+import { EDIT_REASONS, type Transaction } from '../../domain/transaction';
 import ReasonSheet from '../ReasonSheet';
+import AccountFields from '../record/AccountFields';
 
 interface EditEntrySheetProps {
   tx: Transaction;
   error: string | null;
   onCancel: () => void;
-  onSave: (updates: { amount: number; notes: string }, reason: string) => void;
+  onSave: (updates: ReturnType<typeof editUpdates>, reason: string, note: string) => void;
 }
 
 export default function EditEntrySheet({ tx, error, onCancel, onSave }: EditEntrySheetProps) {
-  const [amount, setAmount] = useState(String(Number(tx.amount)));
-  const [notes, setNotes] = useState(tx.notes);
+  const [form, setForm] = useState(() => toForm(tx));
+  const set = (patch: Partial<RecordForm>) => setForm((f) => ({ ...f, ...patch }));
+  const field = (
+    key: 'amount' | 'description' | 'date',
+    label: string,
+    input?: InputHTMLAttributes<HTMLInputElement>,
+  ) => (
+    <div className="form-section">
+      <label className="form-label" htmlFor={`edit-${key}`}>
+        {label}
+      </label>
+      <input
+        id={`edit-${key}`}
+        type="text"
+        className="form-input num"
+        value={form[key]}
+        onChange={(e) => set({ [key]: e.target.value })}
+        {...input}
+      />
+    </div>
+  );
   return (
     <ReasonSheet
       title="Edit entry"
@@ -21,34 +42,13 @@ export default function EditEntrySheet({ tx, error, onCancel, onSave }: EditEntr
       confirmLabel="Save changes"
       error={error}
       onCancel={onCancel}
-      validate={() => validateEntryEdit(tx, amount, notes)}
-      onConfirm={(reason) => onSave({ amount: parseAmount(amount), notes: notes.trim() }, reason)}
+      validate={() => editProblem(tx, form)}
+      onConfirm={(reason, note) => onSave(editUpdates(tx, form), reason, note)}
     >
-      <div className="form-section">
-        <label className="form-label" htmlFor="edit-amount">
-          Amount
-        </label>
-        <input
-          id="edit-amount"
-          type="text"
-          inputMode="decimal"
-          className="form-input num"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-      </div>
-      <div className="form-section">
-        <label className="form-label" htmlFor="edit-notes">
-          Notes
-        </label>
-        <textarea
-          id="edit-notes"
-          className="form-textarea"
-          rows={2}
-          value={notes}
-          onChange={(e) => setNotes(e.target.value)}
-        />
-      </div>
+      {field('amount', 'Amount', { inputMode: 'decimal' })}
+      <AccountFields form={form} set={set} />
+      {field('description', descriptionLabel(form))}
+      {field('date', 'Date', { type: 'date' })}
     </ReasonSheet>
   );
 }

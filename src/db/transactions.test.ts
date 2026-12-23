@@ -1,34 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeSupabase, type FakeSupabase } from '../test/fakeSupabase';
+import { createFakeSupabase, ref } from '../test/fakeSupabase';
 import { createTransaction, removeTransaction, restoreTransaction, updateTransaction } from './transactions';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('./supabase', () => ({
-  supabase: new Proxy(
-    {},
-    {
-      get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string],
-    },
-  ),
-}));
+vi.mock('./supabase', () => import('../test/fakeSupabase'));
 
 beforeEach(() => {
   ref.fake = createFakeSupabase({ transactions: [], audit_log: [] });
 });
 
+const createSale = () =>
+  createTransaction({
+    wallet_id: 'wb',
+    type: 'inflow',
+    amount: 12,
+    date: '2026-04-01',
+    account_id: 'cash',
+    from_account_id: null,
+    category: 'sales',
+    notes: 'x',
+    reason: null,
+  });
+
 describe('writing to the chosen wallet', () => {
   it('stores a new entry and its history record under the wallet', async () => {
-    await createTransaction({
-      wallet_id: 'wb',
-      type: 'inflow',
-      amount: 12,
-      date: '2026-04-01',
-      account_id: 'cash',
-      from_account_id: null,
-      category: 'sales',
-      notes: 'x',
-      reason: null,
-    });
+    await createSale();
     expect(ref.fake.tables.transactions[0].wallet_id).toBe('wb');
     expect(ref.fake.tables.audit_log[0].wallet_id).toBe('wb');
   });
@@ -47,19 +42,7 @@ describe('writing to the chosen wallet', () => {
 describe('history failures', () => {
   it("a new entry is not left behind when its history can't be written", async () => {
     ref.fake.failNext('audit_log:insert', { message: 'boom' });
-    await expect(
-      createTransaction({
-        wallet_id: 'wb',
-        type: 'inflow',
-        amount: 12,
-        date: '2026-04-01',
-        account_id: 'cash',
-        from_account_id: null,
-        category: 'sales',
-        notes: 'x',
-        reason: null,
-      }),
-    ).rejects.toThrow();
+    await expect(createSale()).rejects.toThrow();
     expect(ref.fake.tables.transactions).toHaveLength(0);
   });
 

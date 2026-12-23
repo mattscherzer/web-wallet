@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { safeStorage } from '../platform/storage';
 
 export const IDLE_LOCK_MS = 30 * 60_000;
@@ -30,40 +30,30 @@ export function writeLock(reason: LockReason | null) {
 const ACTIVITY_EVENTS = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
 
 export function useIdleLock(active: boolean, onLock: () => void) {
-  const lastActivity = useRef(0);
-  const lastWrite = useRef(0);
-  const lock = useRef(onLock);
-  useEffect(() => {
-    lock.current = onLock;
-  });
+  const lock = useEffectEvent(onLock);
 
   useEffect(() => {
     if (!active) return;
-    lastActivity.current = Date.now();
-    rememberActivity(lastActivity.current);
-    lastWrite.current = lastActivity.current;
+    let lastActivity = Date.now();
+    let lastWrite = lastActivity;
+    rememberActivity(lastActivity);
     let timer: ReturnType<typeof setTimeout>;
 
     const check = () => {
-      const idle = Date.now() - lastActivity.current;
-      if (idle >= IDLE_LOCK_MS) {
-        lock.current();
-        return;
-      }
+      const idle = Date.now() - lastActivity;
+      if (idle >= IDLE_LOCK_MS) return lock();
       timer = setTimeout(check, IDLE_LOCK_MS - idle);
     };
     timer = setTimeout(check, IDLE_LOCK_MS);
 
     const touch = () => {
-      const now = Date.now();
-      if (now - lastWrite.current > 5_000) {
-        rememberActivity(now);
-        lastWrite.current = now;
-      }
-      lastActivity.current = now;
+      lastActivity = Date.now();
+      if (lastActivity - lastWrite <= 5_000) return;
+      rememberActivity(lastActivity);
+      lastWrite = lastActivity;
     };
     const onVisible = () => {
-      if (document.visibilityState !== 'hidden' && Date.now() - lastActivity.current >= IDLE_LOCK_MS) lock.current();
+      if (document.visibilityState !== 'hidden' && Date.now() - lastActivity >= IDLE_LOCK_MS) lock();
     };
     for (const e of ACTIVITY_EVENTS) document.addEventListener(e, touch, { capture: true, passive: true });
     document.addEventListener('visibilitychange', onVisible);

@@ -2,30 +2,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
-import { createFakeSupabase, type FakeSupabase } from '../test/fakeSupabase';
+import { ref } from '../test/fakeSupabase';
 import { walletApp } from '../test/walletTestKit';
-import { transactionRows } from '../test/transactionsTestKit';
+import { seedEntries } from '../test/transactionsTestKit';
+import EntryPage from './EntryPage';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy(
-    {},
-    {
-      get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string],
-    },
-  ),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
-const pageMod = await import('./EntryPage').catch(() => undefined);
-
-beforeEach(() => {
-  ref.fake = createFakeSupabase(transactionRows());
-});
+beforeEach(seedEntries);
 afterEach(cleanup);
 
 function app(path: string) {
-  expect(pageMod, 'src/pages/EntryPage.tsx must exist').toBeDefined();
-  const EntryPage = pageMod!.default;
   render(
     walletApp(
       <Routes>
@@ -89,5 +76,26 @@ describe('Entry page', () => {
     expect(within(history).getByText(/1,000\.00/)).toBeTruthy();
     expect(within(history).getByText(/1,200\.00/)).toBeTruthy();
     expect(row().amount).toBe(1200);
+  });
+
+  it('moves an entry to another account, and asks for a note when the reason is Other', async () => {
+    app('/history/t1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const sheet = await screen.findByRole('dialog', { name: /Edit entry/ });
+    const save = () => fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+    const reasons = within(sheet).getByRole('radiogroup', { name: 'Reason for change' });
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'PayPal Balance' }));
+    fireEvent.click(within(reasons).getByRole('radio', { name: 'Other' }));
+    save();
+    expect(await within(sheet).findByText('Add a note to say why')).toBeTruthy();
+
+    fireEvent.change(within(sheet).getByRole('textbox', { name: /^More about the reason/ }), {
+      target: { value: 'Paid online' },
+    });
+    save();
+    const history = await screen.findByRole('list', { name: 'Change history' });
+    expect(await within(history).findByText('Note: Paid online')).toBeTruthy();
+    expect(within(history).getByText('PayPal Balance')).toBeTruthy();
+    expect(ref.fake.tables.transactions.find((t) => t.id === 't1')!.account_id).toBe('paypal');
   });
 });

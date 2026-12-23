@@ -28,10 +28,12 @@ type WalletBalanceRow = BalanceInput & { wallet_id: string };
 export async function fetchWalletAvailableBalances(walletIds: string[]): Promise<Record<string, number>> {
   const rows = await fetchAllRows<WalletBalanceRow>((from, to) =>
     supabase
-      .from('transactions')
-      .select('wallet_id, type, amount, account_id, from_account_id')
-      .eq('deleted', false)
-      .order('id')
+      .from('entry_totals')
+      .select('*')
+      .order('wallet_id')
+      .order('type')
+      .order('account_id')
+      .order('from_account_id')
       .range(from, to),
   ).catch((error: { message: string }) => {
     throw new Error(error.message);

@@ -1,5 +1,5 @@
 import { fromAccountLabel, getAccountLabel, type AccountId } from './accounts';
-import { categoryLabel, parseAmount } from './recordForm';
+import { categoryLabel } from './recordForm';
 
 export type TransactionType = 'inflow' | 'outflow' | 'transfer';
 export type AuditAction = 'create' | 'update' | 'delete' | 'remove' | 'restore';
@@ -11,7 +11,7 @@ export function isRemoveReason(value: string): value is RemoveReason {
   return REMOVE_REASONS.some((r) => r === value);
 }
 
-export const EDIT_REASONS = ['Wrong amount', 'Wrong account', 'Typo', 'Other'] as const;
+export const EDIT_REASONS = ['Wrong amount', 'Wrong account', 'Wrong category', 'Wrong date', 'Typo', 'Other'] as const;
 
 export interface Transaction {
   id: string;
@@ -70,28 +70,19 @@ export function entryTitle(tx: Transaction, fallback: string): string {
   return categoryLabel(tx.category) || fallback;
 }
 
-export function auditEventTitle(action: AuditAction): string {
-  if (action === 'create') return 'Created';
-  if (action === 'update') return 'Edited';
-  if (action === 'restore') return 'Restored';
-  return 'Removed';
-}
+export const AUDIT_TITLES: Record<AuditAction, string> = {
+  create: 'Created',
+  update: 'Edited',
+  delete: 'Removed',
+  remove: 'Removed',
+  restore: 'Restored',
+};
 
-export function canRemoveEntry({
-  can,
-  userId,
-  tx,
-}: {
+interface RemoveCheck {
   can: (action: string) => boolean;
   userId: string | undefined;
   tx: Pick<Transaction, 'created_by'>;
-}): boolean {
-  return can('remove_entry') || (can('remove_own_entry') && (!userId || tx.created_by === userId));
 }
 
-export function validateEntryEdit(tx: Pick<Transaction, 'amount' | 'notes'>, amountText: string, notes: string) {
-  const amount = parseAmount(amountText);
-  if (!(amount > 0)) return 'Enter an amount above zero, with up to two decimals';
-  if (amount === Number(tx.amount) && notes.trim() === tx.notes) return 'Change the amount or the notes first';
-  return null;
-}
+export const canRemoveEntry = ({ can, userId, tx }: RemoveCheck) =>
+  can('remove_entry') || (can('remove_own_entry') && (!userId || tx.created_by === userId));

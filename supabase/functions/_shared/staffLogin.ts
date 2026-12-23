@@ -1,4 +1,4 @@
-import { CORS_HEADERS, isPin, reply } from './http.ts';
+import { answerNonPost, isPin, readBody, reply } from './http.ts';
 
 export interface AttemptState {
   userId: string | null;
@@ -18,15 +18,11 @@ export interface StaffLoginDeps {
 const REFUSED = { error: 'Wrong username or PIN' };
 
 export async function handleStaffLogin(req: Request, deps: StaffLoginDeps): Promise<Response> {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
-  if (req.method !== 'POST') return reply(405, { error: 'Method not allowed' });
+  const answered = answerNonPost(req);
+  if (answered) return answered;
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await req.json()) as Record<string, unknown>;
-  } catch {
-    return reply(401, REFUSED);
-  }
+  const body = await readBody(req);
+  if (!body) return reply(401, REFUSED);
   const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
   if (!username || username.length > 40 || !isPin(body.pin)) return reply(401, REFUSED);
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { trapTab } from './trapTab';
 
 const open: HTMLElement[] = [];
@@ -19,10 +19,7 @@ export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(onClose: 
   const dialogRef = useRef<T>(null);
   // An autofocused field inside the dialog takes focus before effects run, so the opener is read during render.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
+  const close = useEffectEvent(onClose);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -34,17 +31,12 @@ export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(onClose: 
     const onKey = (e: KeyboardEvent) => {
       const focusLost = e.target === document.body && open[open.length - 1] === dialog;
       if (!dialog || !(focusLost || dialog.contains(e.target instanceof Node ? e.target : null))) return;
-      if (e.key === 'Escape') {
-        onCloseRef.current();
-        return;
-      }
+      if (e.key === 'Escape') return close();
       if (e.key !== 'Tab') return;
-      const items = Array.from(
-        dialog.querySelectorAll<HTMLElement>(
-          'button, input, select, textarea, [href], [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter((el) => !el.matches(':disabled'));
-      trapTab(e, items, focusLost, dialog);
+      const items = dialog.querySelectorAll<HTMLElement>(
+        ':is(button, input, select, textarea, [href], [tabindex]:not([tabindex="-1"])):not(:disabled)',
+      );
+      trapTab(e, [...items], focusLost, dialog);
     };
     document.addEventListener('keydown', onKey);
     return () => {

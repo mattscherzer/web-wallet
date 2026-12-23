@@ -1,24 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { createFakeSupabase, type FakeSupabase } from '../test/fakeSupabase';
+import { ref } from '../test/fakeSupabase';
 import { walletApp } from '../test/walletTestKit';
-import { transactionRows } from '../test/transactionsTestKit';
+import { seedEntries } from '../test/transactionsTestKit';
 import HistoryPage from './HistoryPage';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy(
-    {},
-    {
-      get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string],
-    },
-  ),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
-beforeEach(() => {
-  ref.fake = createFakeSupabase(transactionRows());
-});
+beforeEach(seedEntries);
 afterEach(cleanup);
 
 describe('History page', () => {
@@ -46,5 +36,13 @@ describe('History page', () => {
     expect(await screen.findByText(/a5 dup/)).toBeTruthy();
     expect(screen.getByText('Removed', { selector: '[data-status="removed"]' })).toBeTruthy();
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('says nothing matches, not that the wallet is empty, when a type has no entries', async () => {
+    ref.fake.tables.transactions = ref.fake.tables.transactions.filter((t) => t.type !== 'transfer');
+    render(walletApp(<HistoryPage />, { current: 'wa', path: '/history' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Transfer' }));
+    expect(await screen.findByText('No matching entries')).toBeTruthy();
+    expect(screen.queryByText('No entries yet')).toBeNull();
   });
 });

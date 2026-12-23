@@ -1,11 +1,4 @@
 .more-reserve-icon {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
   background: var(--color-card);
   color: var(--color-on-primary-container);
 }
