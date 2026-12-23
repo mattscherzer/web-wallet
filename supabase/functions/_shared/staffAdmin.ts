@@ -1,4 +1,4 @@
-import { CORS_HEADERS, isPin, reply } from './http.ts';
+import { answerNonPost, isPin, readBody, reply } from './http.ts';
 
 export interface StaffListEntry {
   user_id: string;
@@ -29,18 +29,18 @@ type ActionHandler = (body: Record<string, unknown>, callerId: string, deps: Sta
 
 const ownsWallet = async (deps: StaffAdminDeps, callerId: string, walletId: string) => (await deps.roleIn(callerId, walletId)) === 'owner';
 
-const list: ActionHandler = async (body, callerId, deps) => {
-  const walletId = text(body.wallet_id);
-  if (!walletId) return reply(400, { error: 'Choose a wallet' });
-  if (!(await ownsWallet(deps, callerId, walletId))) return reply(403, { error: 'Owners only' });
-  return reply(200, { staff: await deps.listStaff(walletId) });
-};
+function onOwnWallet(act: (walletId: string, body: Record<string, unknown>, deps: StaffAdminDeps) => Promise<Response>): ActionHandler {
+  return async (body, callerId, deps) => {
+    const walletId = text(body.wallet_id);
+    if (!walletId) return reply(400, { error: 'Choose a wallet' });
+    if (!(await ownsWallet(deps, callerId, walletId))) return reply(403, { error: 'Owners only' });
+    return act(walletId, body, deps);
+  };
+}
 
-const create: ActionHandler = async (body, callerId, deps) => {
-  const walletId = text(body.wallet_id);
-  if (!walletId) return reply(400, { error: 'Choose a wallet' });
-  if (!(await ownsWallet(deps, callerId, walletId))) return reply(403, { error: 'Owners only' });
+const list = onOwnWallet(async (walletId, _body, deps) => reply(200, { staff: await deps.listStaff(walletId) }));
 
+const create = onOwnWallet(async (walletId, body, deps) => {
   const username = text(body.username).toLowerCase();
   const displayName = text(body.display_name) || username;
   if (!username || username.length > 40) return reply(400, { error: 'Enter a username (up to 40 characters)' });
@@ -57,7 +57,7 @@ const create: ActionHandler = async (body, callerId, deps) => {
     return reply(500, { error: 'Could not create the staff member' });
   }
   return reply(200, { id: userId });
-};
+});
 
 function onStaffMember(act: (targetId: string, body: Record<string, unknown>, deps: StaffAdminDeps) => Promise<void>, needsPin = false): ActionHandler {
   return async (body, callerId, deps) => {
@@ -93,19 +93,15 @@ const ACTIONS: Record<string, ActionHandler> = {
 };
 
 export async function handleStaffAdmin(req: Request, deps: StaffAdminDeps): Promise<Response> {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
-  if (req.method !== 'POST') return reply(405, { error: 'Method not allowed' });
+  const answered = answerNonPost(req);
+  if (answered) return answered;
 
   const token = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '').trim();
   const caller = token ? await deps.getCaller(token) : null;
   if (!caller) return reply(401, { error: 'Not logged in' });
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await req.json()) as Record<string, unknown>;
-  } catch {
-    return reply(400, { error: 'Invalid request' });
-  }
+  const body = await readBody(req);
+  if (!body) return reply(400, { error: 'Invalid request' });
   const handler = typeof body.action === 'string' && Object.hasOwn(ACTIONS, body.action) ? ACTIONS[body.action] : undefined;
 
   try {

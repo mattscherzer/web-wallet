@@ -4,12 +4,22 @@ import Countdown from '../components/Countdown';
 import FormError from '../components/FormError';
 import PinPad from '../components/PinPad';
 import TextField from '../components/TextField';
-import { PIN_LENGTH, isPinComplete } from '../domain/pin';
+import { PIN_LENGTH } from '../domain/pin';
 import { readLastStaff } from '../auth/lastStaff';
 import { COULD_NOT_SIGN_IN } from '../auth/authContext';
 import { useAuth } from '../auth/useAuth';
 
 const HANDOVER_MS = 10_000;
+const WRONG_PIN = 'Wrong username or PIN';
+
+const brand = (
+  <div className="login-brand">
+    <span className="login-brand__mark" aria-hidden="true">
+      <Lock size={28} />
+    </span>
+    <span className="login-brand__name">Treasury</span>
+  </div>
+);
 
 export default function LoginPage() {
   const { signIn, signInStaff } = useAuth();
@@ -22,15 +32,9 @@ export default function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [paused, setPaused] = useState<number | null>(null);
   const [waited, setWaited] = useState(false);
-  const [wrongPin, setWrongPin] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const holdBusyForHandover = () => void setTimeout(() => setBusy(false), HANDOVER_MS);
-
-  const switchMode = (next: 'staff' | 'owner') => {
-    setMode(next);
-    setError(null);
-  };
 
   const name = username.trim().toLowerCase();
 
@@ -45,7 +49,6 @@ export default function LoginPage() {
     if (busy) return;
     setBusy(true);
     setError(null);
-    setWrongPin(false);
     const result = await signInStaff(name, digits);
     if (result.ok) return holdBusyForHandover();
     setBusy(false);
@@ -54,13 +57,8 @@ export default function LoginPage() {
       setWaited(false);
       setPaused(result.retryAfter);
     } else {
-      setWrongPin(result.kind === 'wrong');
-      setError(result.kind === 'wrong' ? 'Wrong username or PIN' : COULD_NOT_SIGN_IN);
+      setError(result.kind === 'wrong' ? WRONG_PIN : COULD_NOT_SIGN_IN);
     }
-  };
-  const onPin = (next: string) => {
-    setPin(next);
-    if (isPinComplete(next)) void attempt(next);
   };
 
   const submitOwner = async (e: FormEvent) => {
@@ -78,55 +76,17 @@ export default function LoginPage() {
     setPaused(null);
     setPin('');
     setError(null);
-    setWrongPin(false);
   };
 
   const backToUsername = () => {
-    setPin('');
-    setError(null);
-    setWrongPin(false);
+    tryAgain();
     setStep('username');
   };
 
   const anotherUsername = () => {
-    setPaused(null);
-    setWrongPin(false);
-    setPin('');
-    setError(null);
+    backToUsername();
     setUsername('');
-    setStep('username');
   };
-
-  const brand = (
-    <div className="login-brand">
-      <span className="login-brand__mark" aria-hidden="true">
-        <Lock size={28} />
-      </span>
-      <span className="login-brand__name">Treasury</span>
-    </div>
-  );
-
-  const footer = (
-    <p className="login-footer">
-      Stays signed in on this phone until you sign out. Locks after 30 minutes without use.
-    </p>
-  );
-
-  const tabs = (
-    <div className="login-tabs" role="group" aria-label="Sign in as">
-      {(['staff', 'owner'] as const).map((m) => (
-        <button
-          key={m}
-          type="button"
-          className={`login-tabs__tab${mode === m ? ' login-tabs__tab--active' : ''}`}
-          aria-pressed={mode === m}
-          onClick={() => switchMode(m)}
-        >
-          {m === 'staff' ? 'Staff' : 'Owner'}
-        </button>
-      ))}
-    </div>
-  );
 
   const alert = error && <FormError>{error}</FormError>;
 
@@ -178,9 +138,10 @@ export default function LoginPage() {
         </div>
         <PinPad
           value={pin}
-          onChange={onPin}
+          onChange={setPin}
+          onComplete={(digits) => void attempt(digits)}
           disabled={busy}
-          invalid={wrongPin}
+          invalid={error === WRONG_PIN}
           status={busy ? 'Signing you in…' : null}
         >
           {alert}
@@ -206,7 +167,22 @@ export default function LoginPage() {
               : 'Staff sign in with the username and 6-digit PIN the owner gave them.'}
           </p>
         </div>
-        {tabs}
+        <div className="login-tabs" role="group" aria-label="Sign in as">
+          {(['staff', 'owner'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              className={`login-tabs__tab${mode === m ? ' login-tabs__tab--active' : ''}`}
+              aria-pressed={mode === m}
+              onClick={() => {
+                setMode(m);
+                setError(null);
+              }}
+            >
+              {m === 'staff' ? 'Staff' : 'Owner'}
+            </button>
+          ))}
+        </div>
         {mode === 'owner' ? (
           <form className="login-form" onSubmit={submitOwner} noValidate>
             <TextField
@@ -249,7 +225,9 @@ export default function LoginPage() {
           </form>
         )}
       </div>
-      {footer}
+      <p className="login-footer">
+        Stays signed in on this phone until you sign out. Locks after 30 minutes without use.
+      </p>
     </div>
   );
 }

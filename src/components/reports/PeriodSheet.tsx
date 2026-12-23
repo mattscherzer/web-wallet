@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
 import BottomSheet from '../BottomSheet';
 import FormError from '../FormError';
+import ToggleButton from '../ToggleButton';
 import {
   daysLabel,
   isSamePeriod,
@@ -25,20 +26,16 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'custom', label: 'Custom' },
 ];
 
-const UNITS: PeriodUnit[] = ['month', 'quarter', 'year'];
+const DATES = [
+  ['From', 'start'],
+  ['To', 'end'],
+] as const;
 
-interface Position {
-  tab: Tab;
-  offset: number;
-}
+const CUSTOM: { tab: Tab; offset: number } = { tab: 'custom', offset: 0 };
 
-function positionOf(period: Period, today: string): Position {
-  for (const unit of UNITS) {
-    for (const offset of [0, -1]) {
-      if (isSamePeriod(period, presetPeriod(unit, offset, today))) return { tab: unit, offset };
-    }
-  }
-  return { tab: 'custom', offset: 0 };
+function positionOf(period: Period, today: string): typeof CUSTOM {
+  const quick = QUICK_PICKS.find((pick) => isSamePeriod(period, pick.period(today)));
+  return quick ? { tab: quick.unit, offset: quick.offset } : CUSTOM;
 }
 
 interface PeriodSheetProps {
@@ -65,22 +62,21 @@ export default function PeriodSheet({ initial, today, reportFor, onApply, onClos
   };
   const edit = (change: Partial<Period>) => {
     setDraft({ ...draft, ...change });
-    setPosition({ tab: 'custom', offset: 0 });
+    setPosition(CUSTOM);
   };
 
   return (
     <BottomSheet title="Report period" showClose onClose={onClose} className="report-sheet">
       <div role="group" aria-label="Period type" className="period-tabs period-tabs--four">
         {TABS.map(({ id, label }) => (
-          <button
+          <ToggleButton
             key={id}
-            type="button"
-            className={`period-tab${tab === id ? ' period-tab--active' : ''}`}
-            aria-pressed={tab === id}
-            onClick={() => (id === 'custom' ? setPosition({ tab: 'custom', offset: 0 }) : step(id, 0))}
+            className="period-tab"
+            pressed={tab === id}
+            onClick={() => (id === 'custom' ? setPosition(CUSTOM) : step(id, 0))}
           >
             {label}
-          </button>
+          </ToggleButton>
         ))}
       </div>
 
@@ -108,14 +104,12 @@ export default function PeriodSheet({ initial, today, reportFor, onApply, onClos
       )}
 
       <div className="report-dates">
-        <label className="report-date">
-          <span className="report-date__label">From</span>
-          <input type="date" value={draft.start} onChange={(e) => edit({ start: e.target.value })} />
-        </label>
-        <label className="report-date">
-          <span className="report-date__label">To</span>
-          <input type="date" value={draft.end} onChange={(e) => edit({ end: e.target.value })} />
-        </label>
+        {DATES.map(([label, edge]) => (
+          <label key={edge} className="report-date">
+            <span className="report-date__label">{label}</span>
+            <input type="date" value={draft[edge]} onChange={(e) => edit({ [edge]: e.target.value })} />
+          </label>
+        ))}
       </div>
 
       <fieldset className="report-picks">
@@ -123,17 +117,15 @@ export default function PeriodSheet({ initial, today, reportFor, onApply, onClos
         <div className="report-picks__list">
           {QUICK_PICKS.map((quick) => {
             const period = quick.period(today);
-            const pressed = isSamePeriod(draft, period);
             return (
-              <button
+              <ToggleButton
                 key={quick.label}
-                type="button"
-                className={`filter-pill${pressed ? ' filter-pill--active' : ''}`}
-                aria-pressed={pressed}
+                className="filter-pill"
+                pressed={isSamePeriod(draft, period)}
                 onClick={() => pick(period)}
               >
                 {quick.label}
-              </button>
+              </ToggleButton>
             );
           })}
         </div>

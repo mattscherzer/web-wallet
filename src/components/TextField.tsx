@@ -1,5 +1,5 @@
 import { useId, useState, type InputHTMLAttributes } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import PasswordToggle from './PasswordToggle';
 
 interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> {
   label: string;
@@ -34,14 +34,12 @@ export default function TextField({
           className={`form-input ${className}`.trim()}
         />
         {password && (
-          <button
-            type="button"
+          <PasswordToggle
+            shown={shown}
+            size={20}
             className="text-field__toggle icon-btn"
-            aria-label={shown ? 'Hide password' : 'Show password'}
             onClick={() => setShown((v) => !v)}
-          >
-            {shown ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
-          </button>
+          />
         )}
       </div>
       {hint && (

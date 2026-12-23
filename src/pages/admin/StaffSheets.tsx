@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { ChevronDown, KeyRound, UserPlus, UserX } from 'lucide-react';
 import { type StaffMember } from '../../domain/staff';
 import type { Wallet } from '../../domain/wallet';
@@ -17,6 +17,39 @@ interface SheetProps {
   onDone: () => Promise<void>;
 }
 
+interface PinFormSheetProps extends SheetProps {
+  title: string;
+  text: string;
+  pin: string;
+  run: () => Promise<void>;
+  disabled?: boolean;
+  submitLabel: ReactNode;
+  children: ReactNode;
+}
+
+function PinFormSheet({ title, text, pin, run, disabled, submitLabel, children, onClose, onDone }: PinFormSheetProps) {
+  const { error, setError, busy, go } = useOwnerAction(run, onDone);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!isPin(pin)) return setError(PIN_PROBLEM);
+    void go();
+  };
+  return (
+    <BottomSheet title={title} text={text} onClose={onClose}>
+      <form onSubmit={submit} noValidate className="bottom-sheet__form" aria-label={title}>
+        {children}
+        {error && <FormError>{error}</FormError>}
+        <button type="submit" className="btn btn--primary" disabled={busy || disabled}>
+          {submitLabel}
+        </button>
+        <button type="button" className="link-btn" onClick={onClose}>
+          Cancel
+        </button>
+      </form>
+    </BottomSheet>
+  );
+}
+
 export function AddStaffSheet({
   wallets,
   createStaff,
@@ -28,69 +61,60 @@ export function AddStaffSheet({
   const [displayName, setDisplayName] = useState('');
   const [pin, setPin] = useState('');
   const [walletId, setWalletId] = useState(initialWalletId ?? wallets[0]?.id ?? '');
-  const { error, setError, busy, go } = useOwnerAction(
-    () => createStaff({ walletId, username: username.trim(), displayName: displayName.trim(), pin }),
-    onDone,
-  );
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!isPin(pin)) return setError(PIN_PROBLEM);
-    void go();
-  };
   return (
-    <BottomSheet
+    <PinFormSheet
       title="Add staff"
       text="Staff record and edit entries. They don’t need an account, only a username and a PIN."
-      onClose={onClose}
-    >
-      <form onSubmit={submit} noValidate className="bottom-sheet__form" aria-label="Add staff">
-        <Field id="staff-display" label="Name shown in the history">
-          <input
-            id="staff-display"
-            className="filled-field__input"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-          />
-        </Field>
-        <Field id="staff-username" label="Username">
-          <input
-            id="staff-username"
-            className="filled-field__input"
-            autoCapitalize="none"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-        </Field>
-        <Field id="staff-pin" label="PIN" hint={PIN_HINT}>
-          <PinInput id="staff-pin" value={pin} onChange={setPin} />
-        </Field>
-        <Field id="staff-wallet" label="Wallet">
-          <span className="filled-field__wrap">
-            <select
-              id="staff-wallet"
-              className="filled-field__input"
-              value={walletId}
-              onChange={(e) => setWalletId(e.target.value)}
-            >
-              {wallets.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="filled-field__chevron" size={20} aria-hidden="true" />
-          </span>
-        </Field>
-        {error && <FormError>{error}</FormError>}
-        <button type="submit" className="btn btn--primary" disabled={busy || !walletId}>
+      pin={pin}
+      run={() => createStaff({ walletId, username: username.trim(), displayName: displayName.trim(), pin })}
+      disabled={!walletId}
+      submitLabel={
+        <>
           <UserPlus size={20} aria-hidden="true" />
           Add staff
-        </button>
-        <button type="button" className="link-btn" onClick={onClose}>
-          Cancel
-        </button>
-      </form>
-    </BottomSheet>
+        </>
+      }
+      onClose={onClose}
+      onDone={onDone}
+    >
+      <Field id="staff-display" label="Name shown in the history">
+        <input
+          id="staff-display"
+          className="filled-field__input"
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+        />
+      </Field>
+      <Field id="staff-username" label="Username">
+        <input
+          id="staff-username"
+          className="filled-field__input"
+          autoCapitalize="none"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
+      </Field>
+      <Field id="staff-pin" label="PIN" hint={PIN_HINT}>
+        <PinInput id="staff-pin" value={pin} onChange={setPin} />
+      </Field>
+      <Field id="staff-wallet" label="Wallet">
+        <span className="filled-field__wrap">
+          <select
+            id="staff-wallet"
+            className="filled-field__input"
+            value={walletId}
+            onChange={(e) => setWalletId(e.target.value)}
+          >
+            {wallets.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="filled-field__chevron" size={20} aria-hidden="true" />
+        </span>
+      </Field>
+    </PinFormSheet>
   );
 }
 
@@ -101,37 +125,25 @@ export function ResetPinSheet({
   onDone,
 }: SheetProps & { member: StaffMember; resetStaffPin: StaffAdmin['resetStaffPin'] }) {
   const [pin, setPin] = useState('');
-  const { error, setError, busy, go } = useOwnerAction(() => resetStaffPin(member.user_id, pin), onDone);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!isPin(pin)) return setError(PIN_PROBLEM);
-    void go();
-  };
   return (
-    <BottomSheet
+    <PinFormSheet
       title={`New PIN for ${member.display_name}`}
       text={`${member.display_name}’s current PIN stops working. Hand over the new one in person.`}
-      onClose={onClose}
-    >
-      <form
-        onSubmit={submit}
-        noValidate
-        className="bottom-sheet__form"
-        aria-label={`New PIN for ${member.display_name}`}
-      >
-        <Field id={`pin-${member.user_id}`} label="New PIN" hint={PIN_HINT}>
-          <PinInput id={`pin-${member.user_id}`} value={pin} onChange={setPin} />
-        </Field>
-        {error && <FormError>{error}</FormError>}
-        <button type="submit" className="btn btn--primary" disabled={busy}>
+      pin={pin}
+      run={() => resetStaffPin(member.user_id, pin)}
+      submitLabel={
+        <>
           <KeyRound size={20} aria-hidden="true" />
           Save PIN
-        </button>
-        <button type="button" className="link-btn" onClick={onClose}>
-          Cancel
-        </button>
-      </form>
-    </BottomSheet>
+        </>
+      }
+      onClose={onClose}
+      onDone={onDone}
+    >
+      <Field id={`pin-${member.user_id}`} label="New PIN" hint={PIN_HINT}>
+        <PinInput id={`pin-${member.user_id}`} value={pin} onChange={setPin} />
+      </Field>
+    </PinFormSheet>
   );
 }
 

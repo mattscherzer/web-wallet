@@ -17,6 +17,17 @@ export interface FakeUser {
 }
 type FakeSession = { user: { id: string; email: string } } | null;
 
+/** Stands in for the entry_totals view; the real one is tested in authMigrationPostgres.test.ts. */
+function entryTotals(entries: Row[] = []): Row[] {
+  const totals = new Map<string, Row>();
+  for (const { wallet_id, type, account_id, from_account_id, amount } of entries.filter((e) => !e.deleted)) {
+    const key = [wallet_id, type, account_id, from_account_id].join();
+    const sum = Number(totals.get(key)?.amount ?? 0) + Number(amount);
+    totals.set(key, { wallet_id, type, account_id, from_account_id, amount: sum });
+  }
+  return [...totals.values()];
+}
+
 export function createFakeSupabase(initial: Record<string, Row[]> = {}, opts: { users?: FakeUser[] } = {}) {
   const users = opts.users ?? [];
   let session: FakeSession = null;
@@ -37,8 +48,16 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, opts: { 
   const holds = new Map<string, Promise<void>>();
   let nextId = 1;
 
-  function failNext(key: string, error: Failure) {
-    failures.set(key, error);
+  function takeFailure(key: string) {
+    const failure = failures.get(key);
+    failures.delete(key);
+    return failure;
+  }
+
+  function openSession({ id, email }: FakeUser) {
+    session = { user: { id, email } };
+    notify('SIGNED_IN');
+    return { data: { session }, error: null };
   }
 
   function holdNext(key: string): () => void {
@@ -107,13 +126,9 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, opts: { 
         limit: this.max,
         ascending: this.orders[0]?.ascending,
       });
-      const key = `${this.table}:${this.op}`;
-      const failure = failures.get(key);
-      if (failure) {
-        failures.delete(key);
-        return { data: null, error: failure };
-      }
-      const rows = (tables[this.table] ??= []);
+      const failure = takeFailure(`${this.table}:${this.op}`);
+      if (failure) return { data: null, error: failure };
+      const rows = this.table === 'entry_totals' ? entryTotals(tables.transactions) : (tables[this.table] ??= []);
 
       if (this.op === 'insert') {
         const list = Array.isArray(this.payload) ? this.payload : [this.payload];
@@ -179,27 +194,19 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, opts: { 
         return { data: { subscription: { unsubscribe: () => void authListeners.delete(cb) } } };
       },
       signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
-        const down = failures.get('auth:signIn');
-        if (down) {
-          failures.delete('auth:signIn');
-          return { data: { session: null }, error: down };
-        }
+        const down = takeFailure('auth:signIn');
+        if (down) return { data: { session: null }, error: down };
         const user = users.find((u) => u.email === email && u.password === password);
         if (!user)
           return {
             data: { session: null },
             error: { message: 'Invalid login credentials', status: 400, code: 'invalid_credentials' },
           };
-        session = { user: { id: user.id, email: user.email } };
-        notify('SIGNED_IN');
-        return { data: { session }, error: null };
+        return openSession(user);
       },
       setSession: async ({ access_token }: { access_token: string; refresh_token: string }) => {
         const user = users.find((u) => `at-${u.id}` === access_token);
-        if (!user) return { data: { session: null }, error: { message: 'Invalid session' } };
-        session = { user: { id: user.id, email: user.email } };
-        notify('SIGNED_IN');
-        return { data: { session }, error: null };
+        return user ? openSession(user) : { data: { session: null }, error: { message: 'Invalid session' } };
       },
       signOut: async (opts?: { scope?: string }) => {
         signOutScopes.push(opts?.scope);
@@ -211,43 +218,27 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, opts: { 
     functions: {
       invoke: async (name: string, options?: { body?: unknown }) => {
         invocations.push({ name, body: options?.body });
-        const answer = functionAnswers.get(name);
-        if (answer) {
-          const res = answer(options?.body);
-          return { data: res.data ?? null, error: res.error ?? null };
-        }
-        return { data: { id: 'new-user' }, error: null };
+        const answer = functionAnswers.get(name) ?? (() => ({ data: { id: 'new-user' } }));
+        return { data: null, error: null, ...answer(options?.body) };
       },
     },
     rpc: async (name: string, args: Record<string, unknown>) => {
       rpcCalls.push({ name, args });
-      if (name === 'create_wallet') {
-        const failure = failures.get('wallets:insert');
-        if (failure) {
-          failures.delete('wallets:insert');
-          return { data: null, error: failure };
-        }
-        const wallet = {
-          id: `id-${nextId++}`,
-          name: String(args.name),
-          currency: 'EUR',
-          created_at: new Date().toISOString(),
-        };
-        (tables.wallets ??= []).push(wallet);
-        if (session)
-          (tables.wallet_members ??= []).push({ user_id: session.user.id, wallet_id: wallet.id, role: 'owner' });
-        return { data: wallet.id, error: null };
-      }
-      return { data: null, error: { message: `unknown rpc ${name}` } };
+      if (name !== 'create_wallet') return { data: null, error: { message: `unknown rpc ${name}` } };
+      const failure = takeFailure('wallets:insert');
+      if (failure) return { data: null, error: failure };
+      const id = `id-${nextId++}`;
+      const wallet = { id, name: String(args.name), currency: 'EUR', created_at: new Date().toISOString() };
+      (tables.wallets ??= []).push(wallet);
+      if (session) (tables.wallet_members ??= []).push({ user_id: session.user.id, wallet_id: id, role: 'owner' });
+      return { data: id, error: null };
     },
     from: (table: string) => new Query(table),
     channel: (name: string) => {
       const pending: Partial<FakeChannel> = { name, removed: false };
       const handle = {
-        on(_type: string, opts: { table: string; filter?: string }, callback: () => void) {
-          pending.table = opts.table;
-          pending.filter = opts.filter;
-          pending.callback = callback;
+        on(_type: string, { table, filter }: { table: string; filter?: string }, callback: () => void) {
+          Object.assign(pending, { table, filter, callback });
           return handle;
         },
         subscribe() {
@@ -268,7 +259,7 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, opts: { 
     tables,
     queries,
     channels,
-    failNext,
+    failNext: (key: string, error: Failure) => void failures.set(key, error),
     holdNext,
     invocations,
     signOutScopes,
@@ -287,7 +278,21 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}, opts: { 
   };
 }
 
-export type FakeSupabase = ReturnType<typeof createFakeSupabase>;
+/** Tests swap `ref.fake`; `vi.mock('../db/supabase', () => import('../test/fakeSupabase'))` serves it as `supabase`. */
+export const ref = { fake: createFakeSupabase() };
+export const supabase = new Proxy({}, { get: (_t, key) => Reflect.get(ref.fake.client, key) });
+
+/** A stored entry: a sale in the first wallet, made at 10:00 on its own day, unless told otherwise. */
+export const entryRow = <T extends { id: string; date: string }>(fields: T) => ({
+  wallet_id: 'wa',
+  type: 'inflow',
+  from_account_id: null,
+  category: 'sales',
+  notes: '',
+  deleted: false,
+  created_at: `${fields.date}T10:00:00Z`,
+  ...fields,
+});
 
 export function twoWalletRows() {
   return {
@@ -296,58 +301,18 @@ export function twoWalletRows() {
       { id: 'wb', name: 'Spring Convention 2027', currency: 'EUR', created_at: '2026-02-01T00:00:00Z' },
     ],
     transactions: [
-      {
-        id: 't1',
-        wallet_id: 'wa',
-        type: 'inflow',
-        amount: 1000,
-        date: '2026-03-01',
-        account_id: 'bank',
-        from_account_id: null,
-        category: 'sales',
-        notes: 'a1',
-        deleted: false,
-        created_at: '2026-03-01T10:00:00Z',
-      },
-      {
+      entryRow({ id: 't1', amount: 1000, date: '2026-03-01', account_id: 'bank', notes: 'a1' }),
+      entryRow({
         id: 't2',
-        wallet_id: 'wa',
         type: 'outflow',
         amount: 100.2,
         date: '2026-03-02',
         account_id: 'bank',
-        from_account_id: null,
         category: 'rent',
         notes: 'a2',
-        deleted: false,
-        created_at: '2026-03-02T10:00:00Z',
-      },
-      {
-        id: 't3',
-        wallet_id: 'wa',
-        type: 'inflow',
-        amount: 50,
-        date: '2026-03-03',
-        account_id: 'cash',
-        from_account_id: null,
-        category: 'sales',
-        notes: 'a3',
-        deleted: false,
-        created_at: '2026-03-03T10:00:00Z',
-      },
-      {
-        id: 't4',
-        wallet_id: 'wb',
-        type: 'inflow',
-        amount: 7,
-        date: '2026-03-04',
-        account_id: 'cash',
-        from_account_id: null,
-        category: 'sales',
-        notes: 'b1',
-        deleted: false,
-        created_at: '2026-03-04T10:00:00Z',
-      },
+      }),
+      entryRow({ id: 't3', amount: 50, date: '2026-03-03', account_id: 'cash', notes: 'a3' }),
+      entryRow({ id: 't4', wallet_id: 'wb', amount: 7, date: '2026-03-04', account_id: 'cash', notes: 'b1' }),
     ],
     audit_log: [
       { id: 'l1', wallet_id: 'wa', transaction_id: 't1', action: 'create', timestamp: '2026-03-01T10:00:00Z' },
@@ -368,24 +333,20 @@ export const FAKE_MEMBERS: Row[] = [
   { user_id: 'u-owner', wallet_id: 'wa', role: 'owner' },
   { user_id: 'u-anna', wallet_id: 'wa', role: 'staff' },
 ];
-export const FAKE_PERMISSIONS: Row[] = [
-  ...['view', 'add_entry', 'edit_entry', 'remove_own_entry', 'create_category'].map((action) => ({
-    role: 'staff',
-    action,
-  })),
-  ...[
-    'view',
-    'add_entry',
-    'edit_entry',
-    'remove_entry',
-    'remove_own_entry',
-    'restore_entry',
-    'create_category',
-    'manage_wallet',
-    'manage_staff',
-    'export',
-  ].map((action) => ({ role: 'owner', action })),
+const STAFF_ACTIONS = ['view', 'add_entry', 'edit_entry', 'remove_own_entry', 'create_category'];
+const OWNER_ACTIONS = [
+  ...STAFF_ACTIONS,
+  ...['remove_entry', 'restore_entry', 'manage_wallet', 'manage_staff', 'export'],
 ];
+export const FAKE_PERMISSIONS: Row[] = [
+  ...STAFF_ACTIONS.map((action) => ({ role: 'staff', action })),
+  ...OWNER_ACTIONS.map((action) => ({ role: 'owner', action })),
+];
+export const fakeWithUsers = (rows: Record<string, Row[]>) =>
+  createFakeSupabase(
+    { ...rows, profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
+    { users: FAKE_USERS },
+  );
 export const STAFF_LOGIN_OK = {
   session: { access_token: 'at-u-anna', refresh_token: 'rt-u-anna', user: { id: 'u-anna' } },
 };

@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { readFunctionError } from './functionError';
 
 export interface StaffSession {
   access_token: string;
@@ -16,20 +17,11 @@ const WRONG = 'Wrong username or PIN';
 async function askStaffLogin(body: Record<string, unknown>): Promise<{ data: unknown } | Refused> {
   const { data, error } = await supabase.functions.invoke('staff-login', { body });
   if (!error) return { data };
-  const response = (error as { context?: unknown }).context;
-  if (response instanceof Response) {
-    try {
-      const json = (await response.clone().json()) as { error?: string; retryAfter?: number };
-      if (json.error === 'locked') return { ok: false, kind: 'paused', retryAfter: Math.max(1, json.retryAfter ?? 60) };
-      if (response.status === 401 || json.error === WRONG) return { ok: false, kind: 'wrong' };
-    } catch {
-      // Body is not JSON.
-    }
-    return { ok: false, kind: 'error' };
-  }
-  return (error as { message?: string }).message === WRONG
-    ? { ok: false, kind: 'wrong' }
-    : { ok: false, kind: 'error' };
+  const answer = await readFunctionError(error);
+  if (answer?.error === 'locked')
+    return { ok: false, kind: 'paused', retryAfter: Math.max(1, answer.retryAfter ?? 60) };
+  const wrong = answer?.status === 401 || (answer?.error ?? (error as { message?: string }).message) === WRONG;
+  return { ok: false, kind: wrong ? 'wrong' : 'error' };
 }
 
 export async function requestStaffLogin(username: string, pin: string): Promise<StaffLoginResult> {

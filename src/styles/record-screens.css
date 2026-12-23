@@ -15,7 +15,6 @@
 .recorded__title {
   font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-bold);
-  margin: 0;
 }
 
 .type-group {
@@ -52,7 +51,8 @@
   border-radius: var(--radius-full);
 }
 
-.type-group__item--on span::before {
+.type-group__item--on span::before,
+.choice--on span::before {
   content: '✓ ';
 }
 
@@ -63,7 +63,6 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  margin: 0;
   cursor: pointer;
 }
 
@@ -102,10 +101,6 @@
   border-color: var(--color-primary);
 }
 
-.choice--on span::before {
-  content: '✓ ';
-}
-
 .amount-field {
   display: flex;
   align-items: baseline;
@@ -124,8 +119,6 @@
 .amount-field__value {
   flex: 1;
   min-width: 0;
-  border: 0;
-  background: none;
   font: inherit;
   font-size: var(--font-size-3xl);
   font-weight: var(--font-weight-extrabold);
@@ -159,11 +152,6 @@
   background: var(--color-card);
 }
 
-.error-summary:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 .error-summary__title {
   margin: 0 0 var(--space-xs);
   font-size: var(--font-size-md);
@@ -171,7 +159,6 @@
 }
 
 .error-summary__list {
-  margin: 0;
   padding-left: var(--space-lg);
 }
 
@@ -190,7 +177,6 @@
 .preview__line {
   display: flex;
   justify-content: space-between;
-  margin: 0;
   padding: var(--space-2xs) 0;
   font-variant-numeric: tabular-nums;
 }
@@ -239,13 +225,6 @@
   align-items: stretch;
 }
 
-.recorded__actions .btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-decoration: none;
-}
-
 .recorded__undo {
   background: none;
   color: var(--color-error);
@@ -268,7 +247,6 @@
 }
 
 .detail-list dd {
-  margin: 0;
   font-weight: var(--font-weight-semibold);
   text-align: end;
 }
@@ -323,20 +301,12 @@
 }
 
 .history-log {
-  list-style: none;
   margin: 0 0 var(--space-lg);
-  padding: 0;
 }
 
 .history-log__event {
   padding: var(--space-sm) 0 var(--space-sm) var(--space-md);
   border-inline-start: 3px solid var(--color-outline);
-}
-
-.history-log__title,
-.history-log__reason,
-.history-log__changes {
-  margin: 0;
 }
 
 .history-log__title {
@@ -365,11 +335,6 @@
 .transaction-item--removed .transaction-item__name {
   text-decoration: line-through;
   text-decoration-thickness: 1px;
-}
-
-.transaction-item .transaction-item__header {
-  color: inherit;
-  text-decoration: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {

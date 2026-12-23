@@ -1,24 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { createFakeSupabase, type FakeSupabase } from '../test/fakeSupabase';
 import { walletApp } from '../test/walletTestKit';
-import { transactionRows } from '../test/transactionsTestKit';
+import { seedEntries } from '../test/transactionsTestKit';
 import HistoryPage from './HistoryPage';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy(
-    {},
-    {
-      get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string],
-    },
-  ),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
-beforeEach(() => {
-  ref.fake = createFakeSupabase(transactionRows());
-});
+beforeEach(seedEntries);
 afterEach(cleanup);
 
 describe('History page', () => {

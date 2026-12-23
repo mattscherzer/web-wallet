@@ -4,32 +4,18 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { AuthProvider } from '../auth/AuthProvider';
 import { OwnerConfirmProvider } from '../auth/OwnerConfirm';
 import { WalletGate } from '../app/WalletGate';
-import {
-  createFakeSupabase,
-  FAKE_MEMBERS,
-  FAKE_PERMISSIONS,
-  FAKE_PROFILES,
-  FAKE_USERS,
-  twoWalletRows,
-  type FakeSupabase,
-} from '../test/fakeSupabase';
+import { fakeWithUsers, ref, twoWalletRows } from '../test/fakeSupabase';
 import { transactionRows } from '../test/transactionsTestKit';
 import { walletApp } from '../test/walletTestKit';
 import HistoryPage from './HistoryPage';
 import MorePage from './MorePage';
 import NewWalletPage from './NewWalletPage';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 vi.mock('../db/ownerPassword', () => ({ checkOwnerPassword: async (_e: string, p: string) => p === 'owner-pw' }));
 
-function seed(rows: Record<string, Record<string, unknown>[]>) {
-  ref.fake = createFakeSupabase(
-    { ...rows, profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
-    { users: FAKE_USERS },
-  );
+function seed(rows: Parameters<typeof fakeWithUsers>[0]) {
+  ref.fake = fakeWithUsers(rows);
 }
 beforeEach(() => seed(twoWalletRows()));
 afterEach(cleanup);

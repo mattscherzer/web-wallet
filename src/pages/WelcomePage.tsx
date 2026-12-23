@@ -30,7 +30,7 @@ export default function WelcomePage() {
           You don’t have a wallet yet. A wallet is one group’s money: its accounts, categories, staff and full history.
         </p>
       </div>
-      <Link to="/wallets/new" className="btn btn--primary welcome__action">
+      <Link to="/wallets/new" className="btn btn--primary">
         <Plus size={20} aria-hidden="true" /> Create a wallet
       </Link>
       <p className="welcome__sub welcome__bottom">

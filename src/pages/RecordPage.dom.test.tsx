@@ -2,33 +2,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
-import { createFakeSupabase, type FakeSupabase } from '../test/fakeSupabase';
+import { ref } from '../test/fakeSupabase';
 import { walletApp } from '../test/walletTestKit';
-import { transactionRows } from '../test/transactionsTestKit';
+import { seedEntries } from '../test/transactionsTestKit';
+import RecordPage from './RecordPage';
+import RecordedPage from './RecordedPage';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy(
-    {},
-    {
-      get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string],
-    },
-  ),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
-const pageMod = await import('./RecordPage').catch(() => undefined);
-const recordedMod = await import('./RecordedPage').catch(() => undefined);
-
-beforeEach(() => {
-  ref.fake = createFakeSupabase(transactionRows());
-});
+beforeEach(seedEntries);
 afterEach(cleanup);
 
 function app(path: string) {
-  expect(pageMod, 'src/pages/RecordPage.tsx must exist').toBeDefined();
-  expect(recordedMod, 'src/pages/RecordedPage.tsx must exist').toBeDefined();
-  const RecordPage = pageMod!.default;
-  const RecordedPage = recordedMod!.default;
   render(
     walletApp(
       <Routes>
@@ -120,6 +105,18 @@ describe('Record screen', () => {
     expect(await screen.findByText(/Nothing was saved/)).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('heading', { name: 'Recorded' })).toBeNull());
     expect(ref.fake.tables.transactions).toHaveLength(5);
+  });
+
+  it('fills the amount from Count cash and closes the count screen', async () => {
+    app('/record?type=in');
+    const amount = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Amount' });
+    const countScreen = () => screen.queryByRole('dialog', { name: 'Count cash' });
+    expect(countScreen()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Count cash' }));
+    fireEvent.click(within(countScreen()!).getByRole('button', { name: /^€50 notes/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use €50.00 as amount' }));
+    expect(amount.value).toBe('50.00');
+    expect(countScreen()).toBeNull();
   });
 
   it('undoes an entry without a PIN, removing it as entered by mistake', async () => {

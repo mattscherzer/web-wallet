@@ -12,12 +12,6 @@
   margin-bottom: var(--space-sm);
 }
 
-.form-card {
-  background: var(--color-card);
-  border-radius: var(--radius-lg);
-  padding: var(--space-lg);
-}
-
 .form-input {
   width: 100%;
   min-height: var(--touch-primary);
@@ -28,15 +22,6 @@
   font-size: var(--font-size-base);
   color: var(--color-text-primary);
   transition: border-color var(--transition-fast);
-}
-
-.form-input:focus {
-  border-color: var(--color-primary);
-}
-
-.form-input::placeholder {
-  color: var(--color-text-secondary);
-  opacity: 1;
 }
 
 .form-textarea {
@@ -52,70 +37,16 @@
   transition: border-color var(--transition-fast);
 }
 
+.form-input:focus,
 .form-textarea:focus {
   border-color: var(--color-primary);
 }
 
-.form-textarea::placeholder {
+.form-input::placeholder,
+.form-textarea::placeholder,
+.search-bar__input::placeholder {
   color: var(--color-text-secondary);
   opacity: 1;
-}
-
-.amount-input {
-  background: var(--color-card);
-  border-radius: var(--radius-xl);
-  padding: var(--space-lg);
-}
-
-.amount-input__label {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-  margin-bottom: var(--space-sm);
-}
-
-.amount-input__field {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-xs);
-}
-
-.amount-input__currency {
-  font-size: var(--font-size-2xl);
-  font-weight: var(--font-weight-bold);
-  color: var(--color-primary);
-}
-
-.amount-input__value {
-  min-height: var(--touch-min);
-  font-size: var(--font-size-3xl);
-  font-weight: var(--font-weight-extrabold);
-  letter-spacing: -0.02em;
-  color: var(--color-text-primary);
-  width: 100%;
-  border: none;
-  background: transparent;
-  font-variant-numeric: tabular-nums lining-nums;
-}
-
-.date-input-wrap {
-  display: flex;
-  align-items: center;
-  min-height: var(--touch-primary);
-  background: var(--color-card);
-  border: 1.5px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-md);
-  transition: border-color var(--transition-fast);
-}
-
-.date-input-wrap:focus-within {
-  border-color: var(--color-primary);
-}
-
-.date-input-wrap input[type='date'] {
-  flex: 1;
-  font-size: var(--font-size-base);
-  color: var(--color-text-primary);
 }
 
 .filled-field {
@@ -139,7 +70,6 @@
   width: 100%;
   min-height: var(--touch-primary);
   padding: 0 calc(var(--touch-primary)) 0 var(--space-md);
-  border: 0;
   border-radius: var(--radius-tile);
   background: var(--color-container);
   color: var(--color-text-primary);
@@ -149,7 +79,8 @@
   outline: none;
 }
 
-.filled-field__input:focus {
+.filled-field__input:focus,
+.pin-field:focus-within .pin-field__cell--active {
   box-shadow: inset 0 0 0 2px var(--color-primary);
 }
 
@@ -167,11 +98,8 @@
   justify-content: center;
   width: var(--touch-min);
   height: var(--touch-min);
-  border: 0;
   border-radius: 50%;
-  background: none;
   color: var(--color-text-secondary);
-  cursor: pointer;
 }
 
 .inline-error {
@@ -228,8 +156,4 @@ select.filled-field__input {
   opacity: 0;
   font-size: 1rem;
   caret-color: transparent;
-}
-
-.pin-field:focus-within .pin-field__cell--active {
-  box-shadow: inset 0 0 0 2px var(--color-primary);
 }

@@ -3,32 +3,18 @@ import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import {
-  createFakeSupabase,
-  FAKE_MEMBERS,
-  FAKE_PERMISSIONS,
-  FAKE_PROFILES,
-  FAKE_USERS,
-  twoWalletRows,
-  type FakeSupabase,
-} from '../test/fakeSupabase';
+import { fakeWithUsers, ref, twoWalletRows } from '../test/fakeSupabase';
 import { AuthProvider } from './AuthProvider';
 import { OWNER_CONFIRM_MS, OwnerConfirmProvider, useOwnerConfirm } from './OwnerConfirm';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 const check = vi.hoisted(() => vi.fn(async (_email: string, password: string) => password === 'owner-pw'));
 vi.mock('../db/ownerPassword', () => ({ checkOwnerPassword: check }));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   check.mockClear();
-  ref.fake = createFakeSupabase(
-    { ...twoWalletRows(), profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
-    { users: FAKE_USERS },
-  );
+  ref.fake = fakeWithUsers(twoWalletRows());
 });
 afterEach(() => {
   cleanup();

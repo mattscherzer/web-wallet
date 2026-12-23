@@ -25,31 +25,61 @@ function setup(path = '/') {
   );
 }
 
-const open = () => fireEvent.click(screen.getByRole('button', { name: 'Record' }));
-const fab = () => document.getElementById('record-fab');
+function setupOpen() {
+  setup();
+  fireEvent.click(screen.getByRole('button', { name: 'Record' }));
+}
 
-describe('RecordFab interaction', () => {
-  it('opens the menu when Record is pressed and focuses the first item', () => {
-    setup();
+const fab = () => document.getElementById('record-fab');
+const scrim = () => document.querySelector('.record-scrim');
+
+describe('RecordFab', () => {
+  it.each(['/', '/history', '/history/'])('shows a closed Record button on %s', (path) => {
+    setup(path);
+    const button = screen.getByRole('button', { name: 'Record' });
+    expect(button.getAttribute('aria-haspopup')).toBe('menu');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('menu')).toBeNull();
-    open();
-    expect(screen.getByRole('menu', { name: 'Record' })).toBeTruthy();
-    expect(screen.getAllByRole('menuitem').map((e) => e.textContent)).toEqual(['Money in', 'Money out', 'Transfer']);
-    expect(document.activeElement).toBe(screen.getAllByRole('menuitem')[0]);
+    expect(scrim()).toBeNull();
   });
 
-  it('closes from the close button', () => {
-    setup();
-    open();
-    fireEvent.click(screen.getByRole('button', { name: 'Close record menu' }));
+  it.each(['/add', '/withdraw', '/transfer', '/reports', '/more', '/history/x'])('stays hidden on %s', (path) => {
+    setup(path);
+    expect(fab()).toBeNull();
+  });
+
+  it('opens a menu to each kind of entry and focuses the first item', () => {
+    setupOpen();
+    expect(screen.getByRole('menu', { name: 'Record' })).toBeTruthy();
+    const items = screen.getAllByRole('menuitem');
+    expect(items.map((item) => [item.textContent, item.getAttribute('href')])).toEqual([
+      ['Money in', '/record?type=in'],
+      ['Money out', '/record?type=out'],
+      ['Transfer', '/record?type=transfer'],
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+  });
+
+  it('says it is open and covers the page while the menu shows', () => {
+    setupOpen();
+    expect(fab()?.getAttribute('aria-expanded')).toBe('true');
+    expect(scrim()).not.toBeNull();
+  });
+
+  it.each([
+    ['the close button', () => fireEvent.click(screen.getByRole('button', { name: 'Close record menu' }))],
+    ['the scrim', () => fireEvent.click(scrim()!)],
+    ['Escape', () => fireEvent.keyDown(document, { key: 'Escape' })],
+  ])('closes from %s and returns focus to the button', (_how, dismiss) => {
+    setupOpen();
+    dismiss();
     expect(screen.queryByRole('menu')).toBeNull();
     expect(document.activeElement).toBe(fab());
     expect(fab()?.getAttribute('aria-label')).toBe('Record');
   });
 
   it('stays closed after leaving the page and coming back', () => {
-    setup();
-    open();
+    setupOpen();
     fireEvent.click(screen.getByText('go-reports'));
     expect(screen.queryByRole('button', { name: 'Record' })).toBeNull();
     fireEvent.click(screen.getByText('go-back'));
@@ -57,34 +87,14 @@ describe('RecordFab interaction', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('closes from the scrim and returns focus to the button', () => {
-    setup();
-    open();
-    fireEvent.click(document.querySelector('.record-scrim')!);
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.activeElement).toBe(fab());
-  });
-
-  it('closes on Escape and returns focus to the button', () => {
-    setup();
-    open();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.activeElement).toBe(fab());
-  });
-
   it('closes when focus leaves the menu', () => {
-    setup();
-    open();
-    const outside = document.createElement('button');
-    document.body.appendChild(outside);
-    act(() => outside.focus());
+    setupOpen();
+    act(() => screen.getByText('go-back').focus());
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('choosing an item leaves the menu closed', () => {
-    setup();
-    open();
+    setupOpen();
     fireEvent.click(screen.getByRole('menuitem', { name: 'Money out' }));
     expect(screen.queryByRole('menu')).toBeNull();
   });

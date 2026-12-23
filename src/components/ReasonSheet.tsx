@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import BottomSheet from './BottomSheet';
+import ChoiceGroup from './ChoiceGroup';
 import FormError from './FormError';
 
 interface ReasonSheetProps {
@@ -44,14 +45,14 @@ export default function ReasonSheet({
   return (
     <BottomSheet title={title} onClose={onCancel}>
       {children}
-      <div role="radiogroup" aria-label={reasonLabel} className="sheet__reasons">
-        {reasons.map((r) => (
-          <label key={r} className={`choice${reason === r ? ' choice--on' : ''}`}>
-            <input type="radio" name="reason" value={r} checked={reason === r} onChange={() => setReason(r)} />
-            <span>{r}</span>
-          </label>
-        ))}
-      </div>
+      <ChoiceGroup
+        label={reasonLabel}
+        name="reason"
+        className="sheet__reasons"
+        options={reasons.map((r) => ({ id: r, label: r }))}
+        value={reason}
+        onPick={setReason}
+      />
       {withNote && (
         <div className="form-section">
           <label className="form-label" htmlFor="reason-note">

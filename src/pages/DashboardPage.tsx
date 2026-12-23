@@ -9,50 +9,30 @@ import AppBar from '../components/AppBar';
 import Amount from '../components/Amount';
 import TransactionIcon from '../components/TransactionIcon';
 import { formatCurrency } from '../utils/formatCurrency';
-import { getAccountLabel } from '../domain/accounts';
+import { getAccountLabel, type Account, type AccountId } from '../domain/accounts';
 import { entryTitle, type Transaction } from '../domain/transaction';
 
-const ACCOUNT_ICONS: Record<string, ReactNode> = {
-  cash: <Coins size={22} />,
-  paypal: <QrCode size={22} />,
-  bank: <CreditCard size={22} />,
-  prudent_reserve: <PiggyBank size={22} />,
-};
-
-const ICON_CLASSES: Record<string, string> = {
-  cash: 'account-card__icon--cash',
-  paypal: 'account-card__icon--paypal',
-  bank: 'account-card__icon--bank',
-  prudent_reserve: 'account-card__icon--reserve',
+const ACCOUNT_ICONS: Record<AccountId, [ReactNode, string]> = {
+  cash: [<Coins size={22} />, 'cash'],
+  paypal: [<QrCode size={22} />, 'paypal'],
+  bank: [<CreditCard size={22} />, 'bank'],
+  prudent_reserve: [<PiggyBank size={22} />, 'reserve'],
 };
 
 export default function DashboardPage() {
-  const {
-    loaded: balancesLoaded,
-    failed: balancesFailed,
-    refresh: refreshBalances,
-    main: mainAccounts,
-    reserve: reserveAccounts,
-    spendableTotal,
-    grandTotal,
-  } = useBalanceSummary();
-  const {
-    data: recentTransactions,
-    loaded: recentLoaded,
-    failed: recentFailed,
-    refresh: refreshRecent,
-  } = useRecentTransactions(5);
+  const balances = useBalanceSummary();
+  const recent = useRecentTransactions(5);
 
-  if (!balancesLoaded || !recentLoaded) {
+  if (!balances.loaded || !recent.loaded) {
     return (
       <>
         <AppBar />
         <NotLoaded
-          failed={balancesFailed || recentFailed}
+          failed={balances.failed || recent.failed}
           what="your balances"
           onRetry={() => {
-            void refreshBalances();
-            void refreshRecent();
+            void balances.refresh();
+            void recent.refresh();
           }}
           skeleton={<OverviewSkeleton />}
         />
@@ -65,43 +45,23 @@ export default function DashboardPage() {
       <AppBar />
       <div className="balance-hero" id="total-balance-card">
         <p className="balance-hero__label">Available to spend</p>
-        <p className="balance-hero__amount">{formatCurrency(spendableTotal)}</p>
-        <p className="balance-hero__total">Available in total: {formatCurrency(grandTotal)}</p>
+        <p className="balance-hero__amount">{formatCurrency(balances.spendableTotal)}</p>
+        <p className="balance-hero__total">Available in total: {formatCurrency(balances.grandTotal)}</p>
       </div>
 
       <p className="section-title">Accounts</p>
       <div className="segmented-list">
-        {mainAccounts.map((account) => (
-          <div className="account-card" key={account.id} id={`account-${account.id}`}>
-            <div className={`account-card__icon ${ICON_CLASSES[account.id]}`}>{ACCOUNT_ICONS[account.id]}</div>
-            <div className="account-card__info">
-              <p className="account-card__label">{account.name}</p>
-              <p className="account-card__balance">{formatCurrency(account.balance)}</p>
-            </div>
-          </div>
+        {balances.main.map((account) => (
+          <AccountCard key={account.id} account={account} />
         ))}
       </div>
-
-      {reserveAccounts.length > 0 && (
-        <>
-          {reserveAccounts.map((account) => (
-            <div className="account-card account-card--reserve" key={account.id} id={`account-${account.id}`}>
-              <div className={`account-card__icon ${ICON_CLASSES[account.id]}`}>{ACCOUNT_ICONS[account.id]}</div>
-              <div className="account-card__info">
-                <div>
-                  <p className="account-card__label">{account.name}</p>
-                  <p className="account-card__note">Not available for spending</p>
-                </div>
-                <p className="account-card__balance">{formatCurrency(account.balance)}</p>
-              </div>
-            </div>
-          ))}
-        </>
-      )}
+      {balances.reserve.map((account) => (
+        <AccountCard key={account.id} account={account} />
+      ))}
 
       <div className="section-header">
         <p className="section-title">Recent Activity</p>
-        {recentTransactions.length > 0 && (
+        {recent.data.length > 0 && (
           <div className="see-all-link">
             <Link to="/history" id="see-all-link">
               See all
@@ -110,18 +70,49 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {recentTransactions.length === 0 && (
+      {recent.data.length === 0 && (
         <div className="empty-state">
           <p className="empty-state__text">No transactions yet</p>
         </div>
       )}
 
       <div className="segmented-list">
-        {recentTransactions.map((tx) => (
+        {recent.data.map((tx) => (
           <DashboardTransactionItem key={tx.id} transaction={tx} />
         ))}
       </div>
     </>
+  );
+}
+
+function AccountCard({ account }: { account: Account & { balance: number } }) {
+  const { id, name, balance, isReserve } = account;
+  const label = <p className="account-card__label">{name}</p>;
+  const [icon, tint] = ACCOUNT_ICONS[id];
+  return (
+    <div className={`account-card${isReserve ? ' account-card--reserve' : ''}`} id={`account-${id}`}>
+      <div className={`account-card__icon account-card__icon--${tint}`}>{icon}</div>
+      <div className="account-card__info">
+        {isReserve ? (
+          <div>
+            {label}
+            <p className="account-card__note">Not available for spending</p>
+          </div>
+        ) : (
+          label
+        )}
+        <p className="account-card__balance">{formatCurrency(balance)}</p>
+      </div>
+    </div>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="transaction-item__detail-row">
+      <p className="transaction-item__detail-label">{label}</p>
+      <p className="transaction-item__detail-value">{value}</p>
+    </div>
   );
 }
 
@@ -151,24 +142,9 @@ function DashboardTransactionItem({ transaction: tx }: { transaction: Transactio
 
       {expanded && (
         <div className="transaction-item__details">
-          {tx.account_id && (
-            <div className="transaction-item__detail-row">
-              <p className="transaction-item__detail-label">{isTransfer ? 'Destination' : 'Payment Method'}</p>
-              <p className="transaction-item__detail-value">{getAccountLabel(tx.account_id)}</p>
-            </div>
-          )}
-          {isTransfer && tx.from_account_id && (
-            <div className="transaction-item__detail-row">
-              <p className="transaction-item__detail-label">Source</p>
-              <p className="transaction-item__detail-value">{getAccountLabel(tx.from_account_id)}</p>
-            </div>
-          )}
-          {tx.notes && (
-            <div className="transaction-item__detail-row">
-              <p className="transaction-item__detail-label">Notes</p>
-              <p className="transaction-item__detail-value">{tx.notes}</p>
-            </div>
-          )}
+          <DetailRow label={isTransfer ? 'Destination' : 'Payment Method'} value={getAccountLabel(tx.account_id)} />
+          {isTransfer && tx.from_account_id && <DetailRow label="Source" value={getAccountLabel(tx.from_account_id)} />}
+          {tx.notes && <DetailRow label="Notes" value={tx.notes} />}
         </div>
       )}
     </div>

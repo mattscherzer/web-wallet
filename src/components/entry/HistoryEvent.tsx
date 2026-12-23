@@ -1,4 +1,4 @@
-import { auditEventTitle, type AuditEntry, type Transaction } from '../../domain/transaction';
+import { AUDIT_TITLES, type AuditEntry, type Transaction } from '../../domain/transaction';
 import { formatCurrency } from '../../utils/formatCurrency';
 
 const exactTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium' });
@@ -15,7 +15,7 @@ export default function HistoryEvent({ entry, author }: { entry: AuditEntry; aut
 
   return (
     <li className="history-log__event">
-      <p className="history-log__title">{auditEventTitle(entry.action)}</p>
+      <p className="history-log__title">{AUDIT_TITLES[entry.action]}</p>
       <time className="history-log__time" dateTime={entry.timestamp}>
         {exactTime(entry.timestamp)}
       </time>

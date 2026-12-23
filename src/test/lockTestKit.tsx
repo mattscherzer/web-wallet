@@ -15,6 +15,7 @@ import MorePage from '../pages/MorePage';
 import RecordedPage from '../pages/RecordedPage';
 import RecordPage from '../pages/RecordPage';
 import { HarnessLock } from './HarnessLock';
+import { ref } from './fakeSupabase';
 import { walletApp } from './walletTestKit';
 
 export const lockApp = async () => {
@@ -80,3 +81,9 @@ export const pass = (ms: number) =>
 export function refused(status: number, body: unknown, message = 'Edge Function returned a non-2xx status code') {
   return { error: { message, context: new Response(JSON.stringify(body), { status }) } as { message: string } };
 }
+
+export const acceptOnlyAnnasPin = (data: unknown) =>
+  ref.fake.answerFunction('staff-login', (body) => {
+    const { username, pin } = body as { username: string; pin: string };
+    return username === 'anna' && pin === '123456' ? { data } : refused(401, { error: 'Wrong username or PIN' });
+  });

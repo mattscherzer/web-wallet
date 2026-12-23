@@ -58,10 +58,10 @@ export default function EntryPage() {
     }
   };
 
-  const openEdit = () => {
+  const open = (next: Sheet) => {
     if (!requireUnlocked()) return;
     setProblem(null);
-    setSheet('edit');
+    setSheet(next);
   };
 
   const history = [...audit].reverse();
@@ -90,12 +90,8 @@ export default function EntryPage() {
         removed={tx.deleted}
         canRestore={can('restore_entry')}
         canRemove={canRemoveEntry({ can, userId: user?.id, tx })}
-        onEdit={openEdit}
-        onRemove={() => {
-          if (!requireUnlocked()) return;
-          setProblem(null);
-          setSheet('remove');
-        }}
+        onEdit={() => open('edit')}
+        onRemove={() => open('remove')}
         onRestore={() =>
           void confirmOwner().then((ok) => {
             if (ok) return run(() => restore(tx.id));

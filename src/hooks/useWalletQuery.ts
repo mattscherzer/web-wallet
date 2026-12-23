@@ -16,12 +16,7 @@ export function useWalletQuery<T>(
   realtimeTable?: string,
 ): QueryState<T> {
   const walletId = useOptionalWallet()?.current?.id ?? null;
-  const [state, setState] = useState<{
-    walletId: string | null;
-    data: T;
-    loaded: boolean;
-    failed: boolean;
-  }>({
+  const [state, setState] = useState<Omit<QueryState<T>, 'refresh'> & { walletId: string | null }>({
     walletId: null,
     data: initialValue,
     loaded: false,
@@ -40,27 +35,15 @@ export function useWalletQuery<T>(
     const request = ++newest.current;
     const isCurrent = () => openWalletId.current === walletId && newest.current === request;
     try {
-      const result = await queryFn(walletId);
-      if (isCurrent())
-        setState({
-          walletId,
-          data: result,
-          loaded: true,
-          failed: false,
-        });
+      const data = await queryFn(walletId);
+      if (isCurrent()) setState({ walletId, data, loaded: true, failed: false });
     } catch (err) {
       console.error('Supabase query error:', err);
       if (!isCurrent()) return;
-      setState((prev) =>
-        prev.walletId === walletId
-          ? { ...prev, failed: true }
-          : {
-              walletId,
-              data: initialValue,
-              loaded: false,
-              failed: true,
-            },
-      );
+      setState((prev) => ({
+        ...(prev.walletId === walletId ? prev : { walletId, data: initialValue, loaded: false }),
+        failed: true,
+      }));
     }
     // `deps` has a fixed length per hook, so the spread is stable between renders.
     // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/use-memo -- deps has a fixed length per hook (see above)
@@ -77,15 +60,8 @@ export function useWalletQuery<T>(
       .channel(`${realtimeTable}-changes-${Math.random()}`)
       .on(
         'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: realtimeTable,
-          filter: `wallet_id=eq.${walletId}`,
-        },
-        () => {
-          refresh();
-        },
+        { event: '*', schema: 'public', table: realtimeTable, filter: `wallet_id=eq.${walletId}` },
+        () => void refresh(),
       )
       .subscribe();
 
@@ -101,13 +77,4 @@ export function useWalletQuery<T>(
     failed: current && state.failed && !state.loaded,
     refresh,
   };
-}
-
-export function useWalletData<T>(
-  queryFn: (walletId: string) => Promise<T>,
-  deps: unknown[],
-  initialValue: T,
-  realtimeTable?: string,
-): T {
-  return useWalletQuery(queryFn, deps, initialValue, realtimeTable).data;
 }

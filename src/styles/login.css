@@ -16,12 +16,16 @@
   gap: 14px;
 }
 
-.login-brand__mark {
+.login-brand__mark,
+.welcome__brand-mark {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 56px;
   height: 56px;
+}
+
+.login-brand__mark {
   border-radius: var(--radius-brand);
   background: var(--color-hero-bg);
   color: var(--color-hero-text);
@@ -46,8 +50,8 @@
   gap: 6px;
 }
 
-.login-title {
-  margin: 0;
+.login-title,
+.unlock-sheet__title {
   font-size: var(--font-size-xl);
   font-weight: var(--font-weight-extrabold);
   line-height: 1.2;
@@ -55,20 +59,20 @@
 }
 
 .login-text {
-  margin: 0;
   font-size: 0.9375rem;
   line-height: 1.45;
   color: var(--color-text-secondary);
 }
 
-.login-note {
-  margin: 0;
+.login-note,
+.unlock-sheet__note {
   font-size: var(--font-size-sm);
   line-height: 1.45;
   color: var(--color-text-secondary);
 }
 
-.login-form {
+.login-form,
+.unlock-sheet__form {
   display: flex;
   flex-direction: column;
   gap: var(--space-md);
@@ -94,24 +98,15 @@
 
 .login-tabs__tab {
   min-height: var(--touch-min);
-  border: 0;
   border-radius: calc(var(--radius-xl) - var(--space-xs));
-  background: transparent;
-  color: var(--color-text-primary);
   font: inherit;
   font-size: var(--font-size-md);
   font-weight: var(--font-weight-bold);
-  cursor: pointer;
 }
 
 .login-tabs__tab--active {
   background: var(--color-primary);
   color: var(--color-text-inverse);
-}
-
-.login-tabs__tab:focus-visible {
-  outline: 3px solid var(--color-focus);
-  outline-offset: 2px;
 }
 
 .login-page--pin {
@@ -155,13 +150,10 @@
 .login-link {
   align-self: center;
   min-height: 44px;
-  border: 0;
-  background: none;
   color: var(--color-focus);
   font: inherit;
   font-size: 0.9375rem;
   font-weight: var(--font-weight-semibold);
-  cursor: pointer;
 }
 
 .login-paused {

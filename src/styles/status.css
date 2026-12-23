@@ -18,20 +18,3 @@
   background: var(--color-primary);
   color: var(--color-text-inverse);
 }
-
-.lock-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-  min-height: var(--touch-min);
-  padding: 0 var(--space-md);
-  border-radius: var(--radius-xl);
-  background: var(--color-bg-secondary);
-  font-size: var(--font-size-base);
-  font-weight: var(--font-weight-bold);
-}
-
-.lock-pill--unlocked {
-  background: var(--color-primary);
-  color: var(--color-text-inverse);
-}

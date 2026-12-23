@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { Delete } from 'lucide-react';
 import LoadingIndicator from './LoadingIndicator';
-import { PIN_LENGTH, appendPinDigit, dropPinDigit } from '../domain/pin';
+import { PIN_LENGTH, appendPinDigit, dropPinDigit, isPinComplete } from '../domain/pin';
 import { usePinKeys } from '../hooks/usePinKeys';
 
 interface PinPadProps {
   value: string;
   onChange: (next: string) => void;
+  onComplete?: (pin: string) => void;
   disabled?: boolean;
   invalid?: boolean;
   status?: string | null;
@@ -18,6 +19,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
 export default function PinPad({
   value,
   onChange,
+  onComplete,
   disabled = false,
   invalid = false,
   status = null,
@@ -25,7 +27,9 @@ export default function PinPad({
 }: PinPadProps) {
   const add = (digit: string) => {
     const next = appendPinDigit(value, digit);
-    if (!disabled && next !== value) onChange(next);
+    if (disabled || next === value) return;
+    onChange(next);
+    if (isPinComplete(next)) onComplete?.(next);
   };
   const remove = () => onChange(dropPinDigit(value));
   usePinKeys(add, remove, disabled);

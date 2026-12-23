@@ -1,38 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { trapTab } from './trapTab';
 
-export function useCountScreenKeys<T extends HTMLElement = HTMLDivElement>(onClose: () => void) {
-  const screenRef = useRef<T>(null);
-  const closeRef = useRef(onClose);
+export function useCountScreenKeys(onClose: () => void) {
+  const screenRef = useRef<HTMLDivElement>(null);
   // The overlay is also rendered on the server in tests, where there is no document.
   const [opener] = useState(() =>
     typeof document !== 'undefined' && document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
 
-  useEffect(() => {
-    closeRef.current = onClose;
-  }, [onClose]);
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    const field = document.activeElement;
+    if (e.key === 'Escape' && !e.isComposing) {
+      if (field instanceof HTMLInputElement) field.blur();
+      else onClose();
+    }
+    if (e.key !== 'Tab' || !screenRef.current) return;
+    const focusable = [...screenRef.current.querySelectorAll<HTMLElement>('button:not(:disabled), input')];
+    trapTab(e, focusable, !focusable.some((el) => el === field));
+  });
 
   useEffect(() => {
-    const screen = screenRef.current;
-    screen?.querySelector<HTMLElement>('.count-icon-btn')?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (e.isComposing) return;
-        const field = document.activeElement;
-        if (field instanceof HTMLInputElement) field.blur();
-        else closeRef.current();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      if (!screen) return;
-      const focusable = Array.from(screen.querySelectorAll<HTMLElement>('button:not(:disabled), input'));
-      const { activeElement } = document;
-      trapTab(e, focusable, !(activeElement instanceof HTMLElement && focusable.includes(activeElement)));
-    };
-    document.addEventListener('keydown', onKey);
+    screenRef.current?.querySelector<HTMLElement>('.count-icon-btn')?.focus();
+    const listener = (e: KeyboardEvent) => onKey(e);
+    document.addEventListener('keydown', listener);
     return () => {
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', listener);
       opener?.focus?.();
     };
   }, [opener]);

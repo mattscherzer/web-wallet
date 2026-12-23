@@ -1,14 +1,13 @@
+import { sentenceCase } from './recordForm';
 import type { Transaction } from './transaction';
 
 export function whatText(tx: Transaction): string {
-  let what = tx.category
-    ? tx.category.charAt(0).toUpperCase() + tx.category.slice(1).replace(/-/g, ' ')
-    : 'Transaction';
-  if (!tx.notes) return what;
-  if (tx.category && tx.category !== 'other' && tx.category !== 'transfer') what += ` - ${tx.notes}`;
-  else what = tx.notes;
-  return what;
+  if (tx.notes && ['', 'other', 'transfer'].includes(tx.category)) return tx.notes;
+  const what = sentenceCase(tx.category) || 'Transaction';
+  return tx.notes ? `${what} - ${tx.notes}` : what;
 }
+
+export const csvMoney = (cents: number) => (cents / 100).toFixed(2);
 
 export const quoted = (text: string) => `"${text.replace(/"/g, '""')}"`;
 

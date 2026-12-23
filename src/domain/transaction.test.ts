@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  auditEventTitle,
+  AUDIT_TITLES,
   canRemoveEntry,
   entryTitle,
   historyTotals,
@@ -59,16 +59,9 @@ describe('entryTitle', () => {
   });
 });
 
-describe('auditEventTitle', () => {
-  it('titles each action', () => {
-    expect(['create', 'update', 'restore', 'remove', 'delete'].map((a) => auditEventTitle(a as never))).toEqual([
-      'Created',
-      'Edited',
-      'Restored',
-      'Removed',
-      'Removed',
-    ]);
-  });
+it('titles each audit action', () => {
+  const { create, update, restore, remove, delete: deleted } = AUDIT_TITLES;
+  expect([create, update, restore, remove, deleted]).toEqual(['Created', 'Edited', 'Restored', 'Removed', 'Removed']);
 });
 
 describe('canRemoveEntry', () => {

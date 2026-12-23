@@ -8,10 +8,7 @@
   .btn--cash-calc,
   .record-fab,
   .record-menu__item,
-  .chip,
   .filter-pill,
-  .payment-card,
-  .transaction-item__action-btn,
   .count-icon-btn,
   .count-tile,
   .count-apply,
@@ -27,18 +24,11 @@
   .btn--cash-calc:not(:disabled):active,
   .record-fab:not(:disabled):active,
   .record-menu__item:not(:disabled):active,
-  .chip:not(:disabled):active,
   .filter-pill:not(:disabled):active,
-  .payment-card:not(:disabled):active,
-  .transaction-item__action-btn:not(:disabled):active,
   .count-icon-btn:not(:disabled):active,
   .count-tile:not(:disabled):active,
   .count-apply:not(:disabled):active,
-  .count-mode:not(:disabled):active {
-    transform: scale(0.94);
-    border-radius: var(--radius-md);
-  }
-
+  .count-mode:not(:disabled):active,
   .bottom-nav__item:active .bottom-nav__icon-wrap {
     transform: scale(0.94);
     border-radius: var(--radius-md);

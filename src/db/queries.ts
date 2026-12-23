@@ -63,16 +63,9 @@ export async function fetchTransaction(walletId: string, id: string): Promise<Tr
 }
 
 export async function fetchAccountBalances(walletId: string): Promise<Record<AccountId, number>> {
-  const rows = await fetchAllRows<BalanceInput>((from, to) =>
-    supabase
-      .from('transactions')
-      .select('type, amount, account_id, from_account_id')
-      .eq('wallet_id', walletId)
-      .eq('deleted', false)
-      .order('id')
-      .range(from, to),
-  );
-  return computeAccountBalances(rows);
+  const { data, error } = await supabase.from('entry_totals').select('*').eq('wallet_id', walletId);
+  if (error) throw error;
+  return computeAccountBalances((data ?? []) as BalanceInput[]);
 }
 
 export async function fetchAuditLog(walletId: string, transactionId: string): Promise<AuditEntry[]> {

@@ -1,23 +1,43 @@
 import { supabase } from './supabase';
-import { isRemoveReason, type AuditAction, type Transaction } from '../domain/transaction';
+import { isRemoveReason, type AuditEntry, type Transaction } from '../domain/transaction';
+
+type HistoryRow = Omit<Partial<AuditEntry>, 'wallet_id' | 'transaction_id' | 'action'> &
+  Pick<AuditEntry, 'wallet_id' | 'transaction_id' | 'action'>;
+
+const NOT_REMOVED = { deleted: false, removed_reason: null, removed_note: null, removed_by: null, removed_at: null };
 
 async function recordHistory(
-  row: Record<string, unknown>,
+  row: HistoryRow,
   undo: () => PromiseLike<{ error: unknown }>,
   undoFailed: string,
   failed: string,
 ): Promise<void> {
-  const { error: logError } = await supabase.from('audit_log').insert(row);
+  const { error: logError } = await supabase
+    .from('audit_log')
+    .insert({ timestamp: new Date().toISOString(), ...row, actor: row.actor ?? null });
   if (!logError) return;
   const { error: undoError } = await undo();
   if (undoError) console.error(undoFailed, undoError);
   throw new Error(`${failed}: ${logError.message}`);
 }
 
+const updateEntry = (walletId: string, id: string, changes: Partial<Transaction>) =>
+  supabase.from('transactions').update(changes).eq('id', id).eq('wallet_id', walletId);
+
+async function expectChanged(
+  update: ReturnType<typeof updateEntry>,
+  { wasRemoved, failed, missing }: { wasRemoved: boolean; failed: string; missing: string },
+): Promise<void> {
+  const { data, error } = await update.eq('deleted', wasRemoved).select('id');
+  if (error) throw new Error(`${failed}: ${error.message}`);
+  if (!data || data.length === 0) throw new Error(missing);
+}
+
 export async function createTransaction(
   data: Omit<Transaction, 'id' | 'created_at' | 'updated_at' | 'deleted'>,
   actor?: string,
 ): Promise<string> {
+  const failed = 'Failed to create transaction';
   const { data: inserted, error } = await supabase
     .from('transactions')
     .insert({
@@ -34,24 +54,15 @@ export async function createTransaction(
     .select('id')
     .single();
 
-  if (error) throw new Error(`Failed to create transaction: ${error.message}`);
+  if (error) throw new Error(`${failed}: ${error.message}`);
 
   const id = inserted.id;
-
   await recordHistory(
-    {
-      wallet_id: data.wallet_id,
-      transaction_id: id,
-      action: 'create' as AuditAction,
-      timestamp: new Date().toISOString(),
-      actor: actor ?? null,
-      new_data: { ...data, id },
-    },
+    { wallet_id: data.wallet_id, transaction_id: id, action: 'create', actor, new_data: { ...data, id } },
     () => supabase.from('transactions').delete().eq('id', id).eq('wallet_id', data.wallet_id),
     'Could not remove entry after a history failure',
-    'Failed to create transaction',
+    failed,
   );
-
   return id;
 }
 
@@ -62,40 +73,34 @@ export async function updateTransaction(
 ): Promise<void> {
   let lookup = supabase.from('transactions').select('*').eq('id', id);
   if (meta.walletId) lookup = lookup.eq('wallet_id', meta.walletId);
-  const { data: existing, error: fetchError } = await lookup.single();
+  const { data: previous, error: fetchError } = await lookup.single();
 
-  if (fetchError || !existing) throw new Error('Transaction not found');
+  if (fetchError || !previous) throw new Error('Transaction not found');
 
-  const previous = { ...existing };
+  const failed = 'Failed to update transaction';
   const now = new Date().toISOString();
   const updateData = { ...updates, updated_at: now };
-
-  const { data: updated, error } = await supabase
-    .from('transactions')
-    .update(updateData)
-    .eq('id', id)
-    .eq('wallet_id', existing.wallet_id)
-    .eq('deleted', false)
-    .select('id');
-
-  if (error) throw new Error(`Failed to update transaction: ${error.message}`);
-  if (!updated || updated.length === 0) throw new Error('Entry not found or removed');
+  await expectChanged(updateEntry(previous.wallet_id, id, updateData), {
+    wasRemoved: false,
+    failed,
+    missing: 'Entry not found or removed',
+  });
 
   const original = Object.fromEntries(Object.entries(previous).filter(([key]) => key in updateData));
   await recordHistory(
     {
-      wallet_id: existing.wallet_id,
+      wallet_id: previous.wallet_id,
       transaction_id: id,
-      action: 'update' as AuditAction,
+      action: 'update',
       timestamp: now,
       previous_data: previous,
       new_data: { ...previous, ...updateData },
       reason: meta.reason ?? null,
-      actor: meta.actor ?? null,
+      actor: meta.actor,
     },
-    () => supabase.from('transactions').update(original).eq('id', id).eq('wallet_id', existing.wallet_id),
+    () => updateEntry(previous.wallet_id, id, original),
     'Could not undo edit after a history failure',
-    'Failed to update transaction',
+    failed,
   );
 }
 
@@ -105,42 +110,27 @@ export async function removeTransaction(
 ): Promise<void> {
   if (!isRemoveReason(reason)) throw new Error('A reason is required');
 
+  const failed = 'Failed to remove transaction';
   const now = new Date().toISOString();
-  const { data, error } = await supabase
-    .from('transactions')
-    .update({
-      deleted: true,
-      removed_reason: reason,
-      removed_note: note?.trim() || null,
-      removed_by: actor ?? null,
-      removed_at: now,
-    })
-    .eq('id', id)
-    .eq('wallet_id', walletId)
-    .eq('deleted', false)
-    .select('id');
-
-  if (error) throw new Error(`Failed to remove transaction: ${error.message}`);
-  if (!data || data.length === 0) throw new Error('Entry not found or already removed');
+  const trimmedNote = note?.trim() || null;
+  const removal = {
+    deleted: true,
+    removed_reason: reason,
+    removed_note: trimmedNote,
+    removed_by: actor ?? null,
+    removed_at: now,
+  };
+  await expectChanged(updateEntry(walletId, id, removal), {
+    wasRemoved: false,
+    failed,
+    missing: 'Entry not found or already removed',
+  });
 
   await recordHistory(
-    {
-      wallet_id: walletId,
-      transaction_id: id,
-      action: 'remove' as AuditAction,
-      timestamp: now,
-      reason,
-      note: note?.trim() || null,
-      actor: actor ?? null,
-    },
-    () =>
-      supabase
-        .from('transactions')
-        .update({ deleted: false, removed_reason: null, removed_note: null, removed_by: null, removed_at: null })
-        .eq('id', id)
-        .eq('wallet_id', walletId),
+    { wallet_id: walletId, transaction_id: id, action: 'remove', timestamp: now, reason, note: trimmedNote, actor },
+    () => updateEntry(walletId, id, NOT_REMOVED),
     'Could not undo removal after a history failure',
-    'Failed to remove transaction',
+    failed,
   );
 }
 
@@ -148,6 +138,8 @@ export async function restoreTransaction(
   id: string,
   { walletId, actor }: { walletId: string; actor?: string },
 ): Promise<void> {
+  const failed = 'Failed to restore transaction';
+  const missing = 'Entry not found or not removed';
   const { data: removed, error: lookupError } = await supabase
     .from('transactions')
     .select('removed_reason, removed_note, removed_by, removed_at')
@@ -156,30 +148,15 @@ export async function restoreTransaction(
     .eq('deleted', true)
     .single();
 
-  if (lookupError) throw new Error(`Failed to restore transaction: ${lookupError.message}`);
-  if (!removed) throw new Error('Entry not found or not removed');
+  if (lookupError) throw new Error(`${failed}: ${lookupError.message}`);
+  if (!removed) throw new Error(missing);
 
-  const now = new Date().toISOString();
-  const { data, error } = await supabase
-    .from('transactions')
-    .update({ deleted: false, removed_reason: null, removed_note: null, removed_by: null, removed_at: null })
-    .eq('id', id)
-    .eq('wallet_id', walletId)
-    .eq('deleted', true)
-    .select('id');
-
-  if (error) throw new Error(`Failed to restore transaction: ${error.message}`);
-  if (!data || data.length === 0) throw new Error('Entry not found or not removed');
+  await expectChanged(updateEntry(walletId, id, NOT_REMOVED), { wasRemoved: true, failed, missing });
 
   await recordHistory(
-    { wallet_id: walletId, transaction_id: id, action: 'restore' as AuditAction, timestamp: now, actor: actor ?? null },
-    () =>
-      supabase
-        .from('transactions')
-        .update({ deleted: true, ...removed })
-        .eq('id', id)
-        .eq('wallet_id', walletId),
+    { wallet_id: walletId, transaction_id: id, action: 'restore', actor },
+    () => updateEntry(walletId, id, { deleted: true, ...removed }),
     'Could not undo restore after a history failure',
-    'Failed to restore transaction',
+    failed,
   );
 }

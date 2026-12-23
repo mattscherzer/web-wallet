@@ -3,15 +3,14 @@ export type AccountId = 'cash' | 'paypal' | 'bank' | 'prudent_reserve';
 export interface Account {
   id: AccountId;
   name: string;
-  icon: string;
   isReserve?: boolean;
 }
 
 export const ACCOUNTS: Account[] = [
-  { id: 'cash', name: 'Cash Balance', icon: 'wallet' },
-  { id: 'paypal', name: 'PayPal Balance', icon: 'credit-card' },
-  { id: 'bank', name: 'Bank Account', icon: 'landmark' },
-  { id: 'prudent_reserve', name: 'Prudent Reserve', icon: 'shield', isReserve: true },
+  { id: 'cash', name: 'Cash Balance' },
+  { id: 'paypal', name: 'PayPal Balance' },
+  { id: 'bank', name: 'Bank Account' },
+  { id: 'prudent_reserve', name: 'Prudent Reserve', isReserve: true },
 ];
 
 export const MAIN_ACCOUNTS = ACCOUNTS.filter((a) => !a.isReserve);

@@ -6,7 +6,7 @@ import Countdown from './Countdown';
 import PinPad from './PinPad';
 import TextField from './TextField';
 import { COULDNT_CHECK, type AccessResult } from '../auth/authContext';
-import { PIN_LENGTH, isPinComplete } from '../domain/pin';
+import { PIN_LENGTH } from '../domain/pin';
 import { readLastStaff } from '../auth/lastStaff';
 import { useAuth } from '../auth/useAuth';
 
@@ -27,41 +27,39 @@ export default function UnlockSheet({ onClose }: { onClose: () => void }) {
     setProblem(null);
     const result = await unlock(secret);
     setBusy(false);
-    if (result.ok) {
-      onClose();
-    } else {
-      setPin('');
-      setPassword('');
-      setProblem(result);
-    }
-  };
-  const onPin = (next: string) => {
-    setPin(next);
-    if (isPinComplete(next)) void attempt(next);
+    if (result.ok) return onClose();
+    setPin('');
+    setPassword('');
+    setProblem(result);
   };
   const submitPassword = (e: FormEvent) => {
     e.preventDefault();
     if (password) void attempt(password);
   };
 
+  const sheet = { label: 'Unlock to make changes', onClose, className: 'unlock-sheet' };
+  const backToViewing = (
+    <button type="button" className="btn btn--outline" onClick={onClose}>
+      Back to viewing
+    </button>
+  );
+
   if (!isOwner && !name) {
     return (
-      <BottomSheet label="Unlock to make changes" onClose={onClose} className="unlock-sheet">
+      <BottomSheet {...sheet}>
         <h2 className="unlock-sheet__title">Unlock to make changes</h2>
         <p className="unlock-sheet__text">This phone no longer knows who you are. Sign out and sign in again.</p>
         <button type="button" className="btn btn--primary" onClick={() => void signOut()}>
           Sign out
         </button>
-        <button type="button" className="btn btn--outline" onClick={onClose}>
-          Back to viewing
-        </button>
+        {backToViewing}
       </BottomSheet>
     );
   }
 
   if (problem?.kind === 'paused') {
     return (
-      <BottomSheet label="Unlock to make changes" onClose={onClose} className="unlock-sheet">
+      <BottomSheet {...sheet}>
         <h2 className="unlock-sheet__title">Unlock for “{name}” is paused</h2>
         <p className="unlock-sheet__text">
           So nobody can keep guessing the PIN. You can still look at balances and history.
@@ -69,15 +67,13 @@ export default function UnlockSheet({ onClose }: { onClose: () => void }) {
         <Countdown seconds={problem.retryAfter} />
         <p className="unlock-sheet__text">until you can try again</p>
         <p className="unlock-sheet__text">Don’t want to wait? Ask the owner to reset your PIN.</p>
-        <button type="button" className="btn btn--outline" onClick={onClose}>
-          Back to viewing
-        </button>
+        {backToViewing}
       </BottomSheet>
     );
   }
 
   return (
-    <BottomSheet label="Unlock to make changes" onClose={onClose} className="unlock-sheet">
+    <BottomSheet {...sheet}>
       <div className="unlock-sheet__head">
         <span className="unlock-sheet__icon" aria-hidden="true">
           <Lock size={24} />
@@ -108,9 +104,9 @@ export default function UnlockSheet({ onClose }: { onClose: () => void }) {
           </button>
         </form>
       ) : (
-        <PinPad value={pin} onChange={onPin} disabled={busy} />
+        <PinPad value={pin} onChange={setPin} onComplete={(next) => void attempt(next)} disabled={busy} />
       )}
-      <button type="button" className="unlock-sheet__link" onClick={() => void signOut()}>
+      <button type="button" className="link-btn unlock-sheet__link" onClick={() => void signOut()}>
         Not {name}? Sign out
       </button>
       {isOwner && <p className="unlock-sheet__note">Locks again after 30 minutes without use.</p>}

@@ -1,32 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { createFakeSupabase, type FakeSupabase } from '../test/fakeSupabase';
+import { captureDownloads } from '../test/captureDownloads';
+import { createFakeSupabase, ref } from '../test/fakeSupabase';
 import { asAuth, reportRows, TODAY, withOwnerConfirm } from '../test/reportsTestKit';
 import { walletApp } from '../test/walletTestKit';
 import ReportsPage from './ReportsPage';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy(
-    {},
-    {
-      get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string],
-    },
-  ),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
 let blobs: Blob[];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(TODAY);
   ref.fake = createFakeSupabase(reportRows({ removed: true }));
-  blobs = [];
-  URL.createObjectURL = (b: Blob | MediaSource) => {
-    blobs.push(b as Blob);
-    return 'blob:test';
-  };
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  blobs = captureDownloads();
 });
 afterEach(() => {
   cleanup();

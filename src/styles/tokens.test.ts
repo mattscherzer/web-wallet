@@ -1,35 +1,9 @@
 /// <reference types="node" />
-import { readCss } from '../test/readCss';
+import { cssBlocks as topLevelBlocks, readCss, withoutComments } from '../test/readCss';
 import { describe, expect, it } from 'vitest';
 
 const css = readCss();
-
-function topLevelBlocks(source: string): Array<[string, string]> {
-  const blocks: Array<[string, string]> = [];
-  let depth = 0;
-  let start = 0;
-  let headerStart = 0;
-  let header = '';
-  const text = source.replace(/\/\*[\s\S]*?\*\//g, '');
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '{') {
-      if (depth === 0) {
-        header = text.slice(headerStart, i).trim();
-        start = i + 1;
-      }
-      depth++;
-    } else if (text[i] === '}') {
-      depth--;
-      if (depth === 0) {
-        blocks.push([header, text.slice(start, i)]);
-        headerStart = i + 1;
-      }
-    }
-  }
-  return blocks;
-}
-
-const blocks = topLevelBlocks(css);
+const blocks = topLevelBlocks(withoutComments(css));
 const lightBlock = blocks.find(([h]) => h === ':root')?.[1] ?? '';
 const darkMedia = blocks.find(([h]) => h === '@media (prefers-color-scheme: dark)')?.[1] ?? '';
 const darkBlock = topLevelBlocks(darkMedia).find(([h]) => h === ':root')?.[1] ?? '';
@@ -153,17 +127,7 @@ describe('stylesheet rules', () => {
   describe('motion', () => {
     const motion = blocks.find(([h]) => h === '@media (prefers-reduced-motion: no-preference)')?.[1] ?? '';
     const reduced = blocks.find(([h]) => h === '@media (prefers-reduced-motion: reduce)')?.[1] ?? '';
-    const pressed = [
-      '.btn',
-      '.btn--cash-calc',
-      '.record-fab',
-      '.chip',
-      '.filter-pill',
-      '.payment-card',
-      '.transaction-item__action-btn',
-      '.count-icon-btn',
-      '.count-tile',
-    ];
+    const pressed = ['.btn', '.btn--cash-calc', '.record-fab', '.filter-pill', '.count-icon-btn', '.count-tile'];
 
     it('defines the press spring only when motion is allowed', () => {
       expect(motion).toMatch(/transform:\s*scale\(0\.94\)/);
@@ -203,7 +167,6 @@ describe('stylesheet rules', () => {
   it('gives every placeholder the secondary ink colour', () => {
     const placeholders = [...rest.matchAll(/([^{}]*::placeholder)\s*\{([^}]*)\}/g)];
     expect(rest).toMatch(/\.search-bar__input::placeholder/);
-    expect(rest).toMatch(/\.amount-input__value::placeholder/);
     for (const [, , body] of placeholders) {
       expect(body).toMatch(/color:\s*var\(--color-text-secondary\)/);
       expect(body).toMatch(/opacity:\s*1/);

@@ -7,6 +7,7 @@ import {
   totalCents,
   type CountAction,
   type CountState,
+  type Denomination,
   type Mode,
 } from '../domain/cashCount';
 import { formatCurrency } from '../utils/formatCurrency';
@@ -37,58 +38,45 @@ export function CashCountView({ state, dispatch, onApply, onClose, locale, scree
   const cents = totalCents(counts);
   const money = (amountCents: number) => formatCurrency(amountCents / 100, locale);
 
-  const fieldText = (n: number) => (n === 0 ? '' : String(n));
+  const renderEntry = (d: Denomination, index: number) => (
+    <div className="count-entry" key={d.label}>
+      <span className="count-entry__label">{d.label}</span>
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        className="count-entry__input"
+        aria-label={`Number of ${d.label} ${d.kind}`}
+        placeholder="0"
+        value={counts[index] || ''}
+        onChange={(e: ChangeEvent<HTMLInputElement>) =>
+          dispatch({ type: 'set', index, value: parseCount(e.currentTarget.value), typing: true })
+        }
+        onBlur={() => dispatch({ type: 'set', index, value: counts[index] })}
+        onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+          const body = e.currentTarget.closest('.count-body');
+          const fields = [...(body?.querySelectorAll<HTMLInputElement>('.count-entry__input') ?? [])];
+          const next = fields[fields.indexOf(e.currentTarget) + 1];
+          if (next) next.focus();
+          else e.currentTarget.blur();
+        }}
+      />
+    </div>
+  );
 
-  const renderEntry = (index: number) => {
-    const d = DENOMINATIONS[index];
-    return (
-      <div className="count-entry" key={d.label}>
-        <span className="count-entry__label">{d.label}</span>
-        <input
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          className="count-entry__input"
-          aria-label={`Number of ${d.label} ${d.kind}`}
-          placeholder="0"
-          value={fieldText(counts[index])}
-          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-            dispatch({ type: 'set', index, value: parseCount(e.currentTarget.value), typing: true })
-          }
-          onBlur={() => dispatch({ type: 'set', index, value: counts[index] })}
-          onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => {
-            if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
-            const fields = Array.from(
-              e.currentTarget.closest('.count-body')?.querySelectorAll<HTMLInputElement>('.count-entry__input') ?? [],
-            );
-            const next = fields[fields.indexOf(e.currentTarget) + 1];
-            if (next) next.focus();
-            else e.currentTarget.blur();
-          }}
-        />
-      </div>
-    );
-  };
-
-  const renderTile = (index: number) => {
-    const d = DENOMINATIONS[index];
+  const renderTile = (d: Denomination, index: number) => {
     const n = counts[index];
     const on = n > 0;
-    const classes = [
-      'count-tile',
-      d.kind === 'coins' ? 'count-tile--coin' : 'count-tile--note',
-      on ? 'count-tile--on' : '',
-      on && mode === 'remove' ? 'count-tile--remove' : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
+    const action = mode === 'remove' ? 'remove' : 'add';
+    const look = `count-tile--${d.kind === 'coins' ? 'coin' : 'note'}${on ? ' count-tile--on' : ''}`;
     return (
       <button
         key={d.label}
         type="button"
-        className={classes}
-        aria-label={`${d.label} ${d.kind}: ${n}. ${mode === 'remove' ? 'Tap to remove one' : 'Tap to add one'}`}
-        onClick={() => dispatch({ type: mode === 'remove' ? 'remove' : 'add', index })}
+        className={`count-tile ${look}${on && action === 'remove' ? ' count-tile--remove' : ''}`}
+        aria-label={`${d.label} ${d.kind}: ${n}. Tap to ${action} one`}
+        onClick={() => dispatch({ type: action, index })}
       >
         <span className="count-tile__face">{d.label}</span>
         <span className="count-tile__sub">{on ? money(n * d.cents) : '—'}</span>
@@ -99,17 +87,15 @@ export function CashCountView({ state, dispatch, onApply, onClose, locale, scree
     );
   };
 
-  const section = (title: string, firstIndex: number, lastIndex: number) => {
-    const indexes = Array.from({ length: lastIndex - firstIndex + 1 }, (_, i) => firstIndex + i);
-    return (
-      <section className="count-section" aria-labelledby={`count-${title.toLowerCase()}`}>
-        <h2 className="count-section__title" id={`count-${title.toLowerCase()}`}>
-          {title}
-        </h2>
-        <div className="count-grid">{indexes.map(mode === 'type' ? renderEntry : renderTile)}</div>
-      </section>
-    );
-  };
+  const renderPiece = mode === 'type' ? renderEntry : renderTile;
+  const section = (title: string, kind: Denomination['kind']) => (
+    <section className="count-section" aria-labelledby={`count-${kind}`}>
+      <h2 className="count-section__title" id={`count-${kind}`}>
+        {title}
+      </h2>
+      <div className="count-grid">{DENOMINATIONS.map((d, i) => d.kind === kind && renderPiece(d, i))}</div>
+    </section>
+  );
 
   return (
     <div ref={screenRef} className="count-screen" role="dialog" aria-modal="true" aria-labelledby="count-title">
@@ -134,8 +120,8 @@ export function CashCountView({ state, dispatch, onApply, onClose, locale, scree
           <span className="count-total__pieces">{pieceSummary(counts)}</span>
         </section>
 
-        {section('Notes', 0, 3)}
-        {section('Coins', 4, DENOMINATIONS.length - 1)}
+        {section('Notes', 'notes')}
+        {section('Coins', 'coins')}
 
         <p className="count-hint">{HINTS[mode]}</p>
       </div>

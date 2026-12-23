@@ -70,24 +70,22 @@ export function entryTitle(tx: Transaction, fallback: string): string {
   return categoryLabel(tx.category) || fallback;
 }
 
-export function auditEventTitle(action: AuditAction): string {
-  if (action === 'create') return 'Created';
-  if (action === 'update') return 'Edited';
-  if (action === 'restore') return 'Restored';
-  return 'Removed';
-}
+export const AUDIT_TITLES: Record<AuditAction, string> = {
+  create: 'Created',
+  update: 'Edited',
+  delete: 'Removed',
+  remove: 'Removed',
+  restore: 'Restored',
+};
 
-export function canRemoveEntry({
-  can,
-  userId,
-  tx,
-}: {
+interface RemoveCheck {
   can: (action: string) => boolean;
   userId: string | undefined;
   tx: Pick<Transaction, 'created_by'>;
-}): boolean {
-  return can('remove_entry') || (can('remove_own_entry') && (!userId || tx.created_by === userId));
 }
+
+export const canRemoveEntry = ({ can, userId, tx }: RemoveCheck) =>
+  can('remove_entry') || (can('remove_own_entry') && (!userId || tx.created_by === userId));
 
 export function validateEntryEdit(tx: Pick<Transaction, 'amount' | 'notes'>, amountText: string, notes: string) {
   const amount = parseAmount(amountText);

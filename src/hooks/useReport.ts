@@ -5,16 +5,17 @@ import type { Transaction } from '../domain/transaction';
 import { useWalletQuery } from './useWalletQuery';
 
 export function useReport(period: Period) {
-  const {
-    data: transactions,
-    loaded,
-    failed,
-    refresh,
-  } = useWalletQuery<Transaction[]>(fetchReportTransactions, [], [], 'transactions');
+  const { data: transactions, ...query } = useWalletQuery<Transaction[]>(
+    fetchReportTransactions,
+    [],
+    [],
+    'transactions',
+  );
+  const { loaded } = query;
   const report = useMemo(() => buildReport(period, transactions), [period, transactions]);
   const reportFor = useCallback(
     (other: Period) => (loaded ? buildReport(other, transactions) : null),
     [loaded, transactions],
   );
-  return { report: loaded ? report : null, reportFor, loaded, failed, refresh };
+  return { report: loaded ? report : null, reportFor, ...query };
 }

@@ -1,4 +1,4 @@
-import { csvText, quoted, whatText } from './csvCells';
+import { csvMoney, csvText, quoted, whatText } from './csvCells';
 import { authorLabel } from './authorLabel';
 import { entryEffect, periodKey, type Report, type ReportEntry } from './reports';
 
@@ -13,20 +13,15 @@ export const REPORT_CSV_HEADER = [
   'Created by',
 ];
 
-const money = (cents: number) => (cents / 100).toFixed(2);
-const optionalMoney = (cents: number) => (cents === 0 ? '' : money(cents));
-
 function entryRow(row: ReportEntry): string[] {
-  const effect = entryEffect(row.entry);
+  const { moneyIn, moneyOut, movedToReserve } = entryEffect(row.entry);
   const description = whatText(row.entry);
   return [
     row.entry.date,
     csvText(row.removed ? `Removed: ${description}` : description),
-    optionalMoney(effect.moneyIn),
-    optionalMoney(effect.moneyOut),
-    optionalMoney(effect.movedToReserve),
-    money(row.available),
-    money(row.reserve),
+    ...[moneyIn, moneyOut, movedToReserve].map((cents) => (cents === 0 ? '' : csvMoney(cents))),
+    csvMoney(row.available),
+    csvMoney(row.reserve),
     csvText(authorLabel(row.entry)),
   ];
 }
@@ -47,19 +42,18 @@ export function buildReportCsv(report: Report, walletName: string, includeRemove
       '',
       '',
       '',
-      money(report.openingAvailable),
-      money(report.openingReserve),
+      ...[report.openingAvailable, report.openingReserve].map(csvMoney),
       '',
     ],
     ...shown.map(entryRow),
     [
       '',
       quoted('Totals'),
-      money(report.moneyIn),
-      money(report.moneyOut),
-      money(report.movedToReserve),
-      money(report.closingAvailable),
-      money(report.closingReserve),
+      csvMoney(report.moneyIn),
+      csvMoney(report.moneyOut),
+      csvMoney(report.movedToReserve),
+      csvMoney(report.closingAvailable),
+      csvMoney(report.closingReserve),
       '',
     ],
   ];

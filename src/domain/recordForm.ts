@@ -1,4 +1,5 @@
-import { ACCOUNTS, getAccountLabel, type AccountId } from './accounts';
+import { getAccountLabel, type AccountId } from './accounts';
+import { accountChanges, summarizeBalances } from './balances';
 import { formatSignedCurrency } from '../utils/formatCurrency';
 
 export type RecordType = 'inflow' | 'outflow' | 'transfer';
@@ -32,11 +33,10 @@ export const CATEGORIES: Record<'inflow' | 'outflow', Category[]> = {
   ],
 };
 
-export function categoryLabel(id: string): string {
-  const known = [...CATEGORIES.inflow, ...CATEGORIES.outflow].find((c) => c.id === id);
-  if (known) return known.label;
-  return id ? id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' ') : '';
-}
+export const sentenceCase = (id: string) => id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' ');
+
+export const categoryLabel = (id: string) =>
+  [...CATEGORIES.inflow, ...CATEGORIES.outflow].find((c) => c.id === id)?.label ?? sentenceCase(id);
 
 export interface RecordForm {
   type: RecordType;
@@ -104,47 +104,15 @@ export function descriptionLabel(form: Pick<RecordForm, 'type' | 'category'>): s
   return 'Notes (optional)';
 }
 
-const isReserve = (id: AccountId) => ACCOUNTS.find((a) => a.id === id)?.isReserve === true;
-
-export function availableDelta(entry: {
-  type: RecordType;
-  amount: number;
-  accountId: AccountId;
-  fromAccountId?: AccountId | null;
-}): number {
-  const { type, amount, accountId, fromAccountId } = entry;
-  if (type === 'inflow') return isReserve(accountId) ? 0 : amount;
-  if (type === 'outflow') return isReserve(accountId) ? 0 : -amount;
-  const gained = isReserve(accountId) ? 0 : amount;
-  const lost = fromAccountId && !isReserve(fromAccountId) ? amount : 0;
-  return gained - lost;
-}
-
-export interface RecordPreview {
-  lines: { accountId: AccountId; after: number }[];
-  availableAfter: number;
-}
-
-export function recordPreview(form: RecordForm, balances: Record<AccountId, number>): RecordPreview {
-  const parsed = parseAmount(form.amount);
-  const amount = Number.isFinite(parsed) ? parsed : 0;
-  const lines: RecordPreview['lines'] =
-    form.type === 'inflow'
-      ? [{ accountId: form.accountId, after: balances[form.accountId] + amount }]
-      : form.type === 'outflow'
-        ? [{ accountId: form.accountId, after: balances[form.accountId] - amount }]
-        : [
-            { accountId: form.fromAccountId, after: balances[form.fromAccountId] - amount },
-            { accountId: form.accountId, after: balances[form.accountId] + amount },
-          ];
-  const available = ACCOUNTS.filter((a) => !a.isReserve).reduce((sum, a) => sum + (balances[a.id] ?? 0), 0);
-  const delta = availableDelta({
-    type: form.type,
-    amount,
-    accountId: form.accountId,
-    fromAccountId: form.fromAccountId,
-  });
-  return { lines, availableAfter: available + delta };
+export function recordPreview(form: RecordForm, balances: Record<AccountId, number>) {
+  const movement = { type: form.type, account_id: form.accountId, from_account_id: form.fromAccountId };
+  const changes = accountChanges(movement, parseAmount(form.amount) || 0);
+  const after = { ...balances };
+  for (const [id, change] of changes) after[id] += change;
+  return {
+    lines: changes.map(([accountId, change]) => ({ accountId, after: balances[accountId] + change })),
+    availableAfter: summarizeBalances(after).spendableTotal,
+  };
 }
 
 export function recordActionLabel(form: RecordForm, locale?: string): string {
@@ -166,20 +134,9 @@ export function toTransactionInput(form: RecordForm, walletId: string) {
     account_id: form.accountId,
     notes: description,
   };
-  if (form.type === 'transfer') {
-    return {
-      ...base,
-      type: 'transfer' as const,
-      from_account_id: form.fromAccountId,
-      category: 'transfer',
-      reason: null,
-    };
+  const { type, category } = form;
+  if (type === 'transfer') {
+    return { ...base, type, from_account_id: form.fromAccountId, category: 'transfer', reason: null };
   }
-  return {
-    ...base,
-    type: form.type,
-    from_account_id: null,
-    category: form.category,
-    reason: form.category === 'other' ? description : null,
-  };
+  return { ...base, type, from_account_id: null, category, reason: category === 'other' ? description : null };
 }

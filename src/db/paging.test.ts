@@ -1,17 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeSupabase, type FakeSupabase } from '../test/fakeSupabase';
-import { fetchAccountBalances } from './queries';
+import { createFakeSupabase, ref } from '../test/fakeSupabase';
+import { fetchAccountBalances, fetchTransactions } from './queries';
 import { fetchWalletAvailableBalances } from './wallets';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('./supabase', () => ({
-  supabase: new Proxy(
-    {},
-    {
-      get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string],
-    },
-  ),
-}));
+vi.mock('./supabase', () => import('../test/fakeSupabase'));
 
 beforeEach(() => {
   const rows = Array.from({ length: 2300 }, (_, i) => ({
@@ -27,6 +19,12 @@ beforeEach(() => {
 });
 
 describe('more than 1000 entries', () => {
+  it('still lists every entry of a wallet once', async () => {
+    const ids = (await fetchTransactions('wa')).map((t) => t.id);
+    expect(ids).toHaveLength(1150);
+    expect(new Set(ids).size).toBe(1150);
+  });
+
   it('still adds up every entry of a wallet', async () => {
     expect((await fetchAccountBalances('wa')).bank).toBe(1150);
   });

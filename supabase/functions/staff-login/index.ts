@@ -1,18 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import bcrypt from 'npm:bcryptjs@2.4.3';
+import { admin, env, url } from '../_deno/admin.ts';
 import { handleStaffLogin } from '../_shared/staffLogin.ts';
 import { mintStaffSession, type StaffSessionClient } from '../_shared/staffSession.ts';
 
-function env(name: string): string {
-  const value = Deno.env.get(name);
-  if (!value) throw new Error(`Missing environment variable ${name}`);
-  return value;
-}
-
-const url = env('SUPABASE_URL');
-const serviceKey = env('SUPABASE_SERVICE_ROLE_KEY');
 const anonKey = env('SUPABASE_ANON_KEY');
-const admin = createClient(url, serviceKey, { auth: { persistSession: false } });
 
 // Unknown usernames still run a bcrypt compare, so response time doesn't reveal which usernames exist.
 const DUMMY_HASH = bcrypt.hashSync('000000', 10);

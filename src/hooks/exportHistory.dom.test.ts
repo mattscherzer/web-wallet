@@ -1,27 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFakeSupabase, twoWalletRows, type FakeSupabase } from '../test/fakeSupabase';
+import { captureDownloads } from '../test/captureDownloads';
+import { createFakeSupabase, ref, twoWalletRows } from '../test/fakeSupabase';
 import { exportHistory } from './exportHistory';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy(
-    {},
-    {
-      get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string],
-    },
-  ),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
 let blobs: Blob[];
 beforeEach(() => {
   ref.fake = createFakeSupabase(twoWalletRows());
-  blobs = [];
-  URL.createObjectURL = (b: Blob | MediaSource) => {
-    blobs.push(b as Blob);
-    return 'blob:test';
-  };
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  blobs = captureDownloads();
 });
 afterEach(() => vi.restoreAllMocks());
 

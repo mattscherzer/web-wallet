@@ -50,11 +50,7 @@ function clamp(value: number): number {
 
 function commit(state: CountState, counts: number[]): CountState {
   if (counts.every((n, i) => n === state.counts[i])) return state;
-  return {
-    ...state,
-    counts,
-    history: [...state.history, state.counts].slice(-HISTORY_LIMIT),
-  };
+  return { ...state, counts, history: [...state.history, state.counts].slice(-HISTORY_LIMIT) };
 }
 
 function withCount(state: CountState, index: number, value: number): CountState {
@@ -78,27 +74,18 @@ export function countReducer(previous: CountState, action: CountAction): CountSt
       if (value === state.counts[action.index]) return state;
       const counts = state.counts.slice();
       counts[action.index] = value;
-      if (state.typing === action.index) {
-        const start = state.history[state.history.length - 1];
-        if (start && counts.every((n, i) => n === start[i])) {
-          return { ...state, counts, history: state.history.slice(0, -1), typing: null };
-        }
-        return { ...state, counts };
-      }
-      return { ...commit(state, counts), typing: action.index };
+      if (state.typing !== action.index) return { ...commit(state, counts), typing: action.index };
+      const start = state.history.at(-1);
+      const backAtStart = start && counts.every((n, i) => n === start[i]);
+      return backAtStart
+        ? { ...state, counts, history: state.history.slice(0, -1), typing: null }
+        : { ...state, counts };
     }
     case 'clear':
-      return commit(
-        state,
-        state.counts.map(() => 0),
-      );
+      return commit(state, initialCountState().counts);
     case 'undo': {
-      if (state.history.length === 0) return state;
-      return {
-        ...state,
-        counts: state.history[state.history.length - 1],
-        history: state.history.slice(0, -1),
-      };
+      const counts = state.history.at(-1);
+      return counts ? { ...state, counts, history: state.history.slice(0, -1) } : state;
     }
     case 'setMode':
       return { ...state, mode: action.mode };
@@ -115,16 +102,8 @@ export function totalCents(counts: readonly number[]): number {
 }
 
 export function pieceSummary(counts: readonly number[]): string {
-  let notes = 0;
-  let coins = 0;
-  DENOMINATIONS.forEach((d, i) => {
-    if (d.kind === 'notes') notes += counts[i];
-    else coins += counts[i];
-  });
+  const pieces = (kind: Denomination['kind']) =>
+    counts.reduce((sum, n, i) => (DENOMINATIONS[i].kind === kind ? sum + n : sum), 0);
+  const [notes, coins] = [pieces('notes'), pieces('coins')];
   return `${notes} ${notes === 1 ? 'note' : 'notes'} · ${coins} ${coins === 1 ? 'coin' : 'coins'}`;
-}
-
-export function applyAndClose(total: number, onApply: (total: number) => void, onClose: () => void): void {
-  onApply(total);
-  onClose();
 }

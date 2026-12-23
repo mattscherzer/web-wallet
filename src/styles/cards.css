@@ -62,7 +62,8 @@
   padding: var(--space-sm) var(--space-md);
 }
 
-.account-card__icon {
+.account-card__icon,
+.transaction-item__icon {
   background: var(--color-avatar);
   color: var(--color-text-primary);
   width: 40px;

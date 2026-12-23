@@ -1,4 +1,5 @@
 import { isSamePeriod, presetPeriod, type Period } from '../../domain/reports';
+import ToggleButton from '../ToggleButton';
 
 interface PeriodTabsProps {
   period: Period;
@@ -20,15 +21,9 @@ export default function PeriodTabs({ period, today, onSelect, onCustom }: Period
   return (
     <div role="group" aria-label="Period" className="period-tabs">
       {tabs.map((tab) => (
-        <button
-          key={tab.label}
-          type="button"
-          className={`period-tab${tab.pressed ? ' period-tab--active' : ''}`}
-          aria-pressed={tab.pressed}
-          onClick={tab.onClick}
-        >
+        <ToggleButton key={tab.label} className="period-tab" pressed={tab.pressed} onClick={tab.onClick}>
           {tab.label}
-        </button>
+        </ToggleButton>
       ))}
     </div>
   );

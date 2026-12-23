@@ -1,35 +1,10 @@
 /// <reference types="node" />
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cssImports } from '../test/readCss';
+import { cssBlocks as blocks, cssImports, withoutComments as strip } from '../test/readCss';
 
-const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '');
 const entry = strip(readFileSync(new URL('../index.css', import.meta.url), 'utf8'));
 const fileUrl = (p: string) => new URL(p, new URL('../index.css', import.meta.url));
-
-function blocks(text: string): Array<[string, string]> {
-  const out: Array<[string, string]> = [];
-  let depth = 0;
-  let start = 0;
-  let headerStart = 0;
-  let header = '';
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === '{') {
-      if (depth === 0) {
-        header = text.slice(headerStart, i).trim();
-        start = i + 1;
-      }
-      depth++;
-    } else if (text[i] === '}') {
-      depth--;
-      if (depth === 0) {
-        out.push([header, text.slice(start, i)]);
-        headerStart = i + 1;
-      }
-    }
-  }
-  return out;
-}
 
 function duplicates(headers: string[]): string[] {
   const seen = new Set<string>();

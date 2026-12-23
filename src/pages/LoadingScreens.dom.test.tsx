@@ -3,29 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AuthProvider } from '../auth/AuthProvider';
 import { OwnerConfirmProvider } from '../auth/OwnerConfirm';
-import {
-  createFakeSupabase,
-  FAKE_MEMBERS,
-  FAKE_PERMISSIONS,
-  FAKE_PROFILES,
-  FAKE_USERS,
-  type FakeSupabase,
-} from '../test/fakeSupabase';
+import { fakeWithUsers, ref } from '../test/fakeSupabase';
 import { transactionRows } from '../test/transactionsTestKit';
 import { walletApp } from '../test/walletTestKit';
 import DashboardPage from './DashboardPage';
 import HistoryPage from './HistoryPage';
 
-const ref = vi.hoisted(() => ({ fake: null as unknown as FakeSupabase }));
-vi.mock('../db/supabase', () => ({
-  supabase: new Proxy({}, { get: (_t, p) => (ref.fake.client as unknown as Record<string, unknown>)[p as string] }),
-}));
+vi.mock('../db/supabase', () => import('../test/fakeSupabase'));
 
 beforeEach(() => {
-  ref.fake = createFakeSupabase(
-    { ...transactionRows(), profiles: FAKE_PROFILES, wallet_members: FAKE_MEMBERS, role_permissions: FAKE_PERMISSIONS },
-    { users: FAKE_USERS },
-  );
+  ref.fake = fakeWithUsers(transactionRows());
 });
 afterEach(cleanup);
 
@@ -38,9 +25,11 @@ function show(node: React.ReactNode) {
   );
 }
 
+const OVERVIEW_READS = ['entry_totals:select', 'transactions:select'];
+
 describe('loading screens follow the LoadingOverview and LoadingHistory designs', () => {
-  it('Overview shows its skeleton, never €0.00, until the balances arrive', async () => {
-    const release = ref.fake.holdNext('transactions:select');
+  it.each(OVERVIEW_READS)('Overview shows its skeleton, never €0.00, until %s arrives', async (read) => {
+    const release = ref.fake.holdNext(read);
     show(<DashboardPage />);
     expect(await screen.findByRole('status', { name: 'Loading' })).toBeTruthy();
     expect(screen.queryByText('Available to spend')).toBeNull();
@@ -64,8 +53,8 @@ describe('loading screens follow the LoadingOverview and LoadingHistory designs'
     expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
   });
 
-  it('Overview says its first load failed and loads again on Try again', async () => {
-    ref.fake.failNext('transactions:select', { message: 'network down' });
+  it.each(OVERVIEW_READS)('Overview says its first load of %s failed and loads again on Try again', async (read) => {
+    ref.fake.failNext(read, { message: 'network down' });
     show(<DashboardPage />);
     expect((await screen.findByRole('alert')).textContent).toContain('Couldn’t load your balances');
     expect(screen.queryByRole('status', { name: 'Loading' })).toBeNull();
