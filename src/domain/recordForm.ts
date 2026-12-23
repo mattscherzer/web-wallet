@@ -1,4 +1,4 @@
-import { getAccountLabel, type AccountId } from './accounts';
+import { fromAccountLabel, getAccountLabel, type AccountId } from './accounts';
 import { accountChanges, summarizeBalances } from './balances';
 import { formatSignedCurrency } from '../utils/formatCurrency';
 
@@ -42,7 +42,8 @@ export interface RecordForm {
   type: RecordType;
   amount: string;
   accountId: AccountId;
-  fromAccountId: AccountId;
+  /** Null only for an old transfer saved without its source account. */
+  fromAccountId: AccountId | null;
   category: string;
   description: string;
   date: string;
@@ -122,7 +123,7 @@ export function recordActionLabel(form: RecordForm, locale?: string): string {
   const to = getAccountLabel(form.accountId);
   if (form.type === 'inflow') return `Record ${money} into ${to}`;
   if (form.type === 'outflow') return `Record ${money} from ${to}`;
-  return `Record ${money} from ${getAccountLabel(form.fromAccountId)} to ${to}`;
+  return `Record ${money} from ${fromAccountLabel({ from_account_id: form.fromAccountId })} to ${to}`;
 }
 
 export function toTransactionInput(form: RecordForm, walletId: string) {

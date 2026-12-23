@@ -69,7 +69,7 @@ export async function createTransaction(
 export async function updateTransaction(
   id: string,
   updates: Partial<Omit<Transaction, 'id' | 'created_at' | 'deleted'>>,
-  meta: { walletId?: string; reason?: string; actor?: string } = {},
+  meta: { walletId?: string; reason?: string; note?: string; actor?: string } = {},
 ): Promise<void> {
   let lookup = supabase.from('transactions').select('*').eq('id', id);
   if (meta.walletId) lookup = lookup.eq('wallet_id', meta.walletId);
@@ -96,6 +96,7 @@ export async function updateTransaction(
       previous_data: previous,
       new_data: { ...previous, ...updateData },
       reason: meta.reason ?? null,
+      note: meta.note?.trim() || null,
       actor: meta.actor,
     },
     () => updateEntry(previous.wallet_id, id, original),

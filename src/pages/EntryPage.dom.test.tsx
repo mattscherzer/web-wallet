@@ -77,4 +77,23 @@ describe('Entry page', () => {
     expect(within(history).getByText(/1,200\.00/)).toBeTruthy();
     expect(row().amount).toBe(1200);
   });
+
+  it('moves an entry to another account, and asks for a note when the reason is Other', async () => {
+    app('/history/t1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    const sheet = await screen.findByRole('dialog', { name: /Edit entry/ });
+    const save = () => fireEvent.click(within(sheet).getByRole('button', { name: 'Save changes' }));
+    const reasons = within(sheet).getByRole('radiogroup', { name: 'Reason for change' });
+    fireEvent.click(within(sheet).getByRole('radio', { name: 'PayPal Balance' }));
+    fireEvent.click(within(reasons).getByRole('radio', { name: 'Other' }));
+    save();
+    expect(await within(sheet).findByText('Add a note to say why')).toBeTruthy();
+
+    fireEvent.change(within(sheet).getByRole('textbox', { name: /^Note / }), { target: { value: 'Paid online' } });
+    save();
+    const history = await screen.findByRole('list', { name: 'Change history' });
+    expect(await within(history).findByText('Note: Paid online')).toBeTruthy();
+    expect(within(history).getByText('PayPal Balance')).toBeTruthy();
+    expect(ref.fake.tables.transactions.find((t) => t.id === 't1')!.account_id).toBe('paypal');
+  });
 });

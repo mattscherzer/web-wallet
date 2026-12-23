@@ -105,7 +105,6 @@ export default function EntryPage() {
           reasons={REMOVE_REASONS}
           reasonLabel="Reason for removing"
           confirmLabel="Remove entry"
-          withNote
           error={problem}
           onCancel={() => setSheet(null)}
           onConfirm={(reason, note) => void run(() => remove(tx.id, reason, note))}
@@ -121,7 +120,7 @@ export default function EntryPage() {
           tx={tx}
           error={problem}
           onCancel={() => setSheet(null)}
-          onSave={(updates, reason) => void run(() => update(tx.id, updates, reason))}
+          onSave={(updates, reason, note) => void run(() => update(tx.id, updates, reason, note))}
         />
       )}
     </div>

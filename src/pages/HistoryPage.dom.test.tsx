@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { ref } from '../test/fakeSupabase';
 import { walletApp } from '../test/walletTestKit';
 import { seedEntries } from '../test/transactionsTestKit';
 import HistoryPage from './HistoryPage';
@@ -35,5 +36,13 @@ describe('History page', () => {
     expect(await screen.findByText(/a5 dup/)).toBeTruthy();
     expect(screen.getByText('Removed', { selector: '[data-status="removed"]' })).toBeTruthy();
     expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('says nothing matches, not that the wallet is empty, when a type has no entries', async () => {
+    ref.fake.tables.transactions = ref.fake.tables.transactions.filter((t) => t.type !== 'transfer');
+    render(walletApp(<HistoryPage />, { current: 'wa', path: '/history' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Transfer' }));
+    expect(await screen.findByText('No matching entries')).toBeTruthy();
+    expect(screen.queryByText('No entries yet')).toBeNull();
   });
 });

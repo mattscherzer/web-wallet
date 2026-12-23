@@ -1,18 +1,9 @@
-import { AUDIT_TITLES, type AuditEntry, type Transaction } from '../../domain/transaction';
-import { formatCurrency } from '../../utils/formatCurrency';
+import { entryChanges } from '../../domain/entryEdit';
+import { AUDIT_TITLES, type AuditEntry } from '../../domain/transaction';
 
 const exactTime = (iso: string) => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium' });
 
-function amountOf(data?: Partial<Transaction> | null): number | undefined {
-  return data?.amount === undefined ? undefined : Number(data.amount);
-}
-
 export default function HistoryEvent({ entry, author }: { entry: AuditEntry; author: string }) {
-  const before = amountOf(entry.previous_data);
-  const after = amountOf(entry.new_data);
-  const notesBefore = entry.previous_data?.notes;
-  const notesAfter = entry.new_data?.notes;
-
   return (
     <li className="history-log__event">
       <p className="history-log__title">{AUDIT_TITLES[entry.action]}</p>
@@ -22,21 +13,15 @@ export default function HistoryEvent({ entry, author }: { entry: AuditEntry; aut
       <p className="history-log__reason">By {author}</p>
       {entry.action === 'update' && (
         <ul className="history-log__changes">
-          {before !== undefined && after !== undefined && before !== after && (
-            <li>
-              Amount: <span className="sr-only">from </span>
-              <span className="num">{formatCurrency(before)}</span>
+          {entryChanges(entry.previous_data ?? {}, entry.new_data ?? {}).map(({ label, from, to }) => (
+            <li key={label}>
+              {label}: <span className="sr-only">from </span>
+              <span className="num">{from}</span>
               <span aria-hidden="true"> → </span>
               <span className="sr-only"> to </span>
-              <span className="num">{formatCurrency(after)}</span>
+              <span className="num">{to}</span>
             </li>
-          )}
-          {notesBefore !== undefined && notesAfter !== undefined && notesBefore !== notesAfter && (
-            <li>
-              Notes: <span className="sr-only">from </span>“{notesBefore}”<span aria-hidden="true"> → </span>
-              <span className="sr-only"> to </span>“{notesAfter}”
-            </li>
-          )}
+          ))}
         </ul>
       )}
       {entry.reason && <p className="history-log__reason">Reason: {entry.reason}</p>}

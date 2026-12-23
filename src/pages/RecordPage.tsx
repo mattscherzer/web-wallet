@@ -2,14 +2,13 @@ import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useFocusOnRound } from '../hooks/useFocusOnRound';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Calculator, X } from 'lucide-react';
-import { ACCOUNTS, getAccountLabel, type AccountId } from '../domain/accounts';
+import { getAccountLabel } from '../domain/accounts';
 import { useLoadedAccountBalances } from '../hooks/useBalances';
 import { useTransactionCommands } from '../hooks/useTransactionCommands';
 import { getTodayString } from '../utils/dateHelpers';
 import { formatCurrency } from '../utils/formatCurrency';
 import { wouldOverdraw } from '../domain/overdraw';
 import {
-  CATEGORIES,
   TYPE_PARAMS,
   descriptionLabel,
   initialRecordForm,
@@ -24,7 +23,7 @@ import {
 import ErrorSummary from '../components/ErrorSummary';
 import FormError from '../components/FormError';
 import CashCalculator from '../components/CashCalculator';
-import ChoiceGroup from '../components/ChoiceGroup';
+import AccountFields from '../components/record/AccountFields';
 import BalancePreview from '../components/record/BalancePreview';
 import { useUnlock } from '../auth/unlockContext';
 
@@ -33,8 +32,6 @@ const TYPES: { id: RecordType; label: string }[] = [
   { id: 'outflow', label: 'Money out' },
   { id: 'transfer', label: 'Transfer' },
 ];
-
-const ACCOUNT_OPTIONS = ACCOUNTS.map(({ id, name }) => ({ id, label: name }));
 
 const FIELD_IDS: Record<FieldError['field'], string> = {
   amount: 'record-amount',
@@ -122,19 +119,6 @@ export default function RecordPage() {
       )}
     </div>
   );
-  const accounts = (label: string, key: 'accountId' | 'fromAccountId', invalidId?: string) => (
-    <div className="form-section">
-      <span className="form-label">{label}</span>
-      <ChoiceGroup
-        label={label}
-        options={ACCOUNT_OPTIONS}
-        value={form[key]}
-        onPick={(id: AccountId) => set({ [key]: id })}
-        invalidId={invalidId}
-      />
-      {invalidId && message('accountId')}
-    </div>
-  );
 
   const overdraws =
     form.type === 'outflow' && wouldOverdraw(loadedBalances?.[form.accountId] ?? null, parseAmount(form.amount));
@@ -184,25 +168,7 @@ export default function RecordPage() {
           </div>,
         )}
 
-        {form.type === 'transfer' ? (
-          <>
-            {accounts('From account', 'fromAccountId')}
-            {accounts('To account', 'accountId', FIELD_IDS.accountId)}
-          </>
-        ) : (
-          <>
-            {accounts(form.type === 'inflow' ? 'Into account' : 'From account', 'accountId')}
-            <div className="form-section">
-              <span className="form-label">Category</span>
-              <ChoiceGroup
-                label="Category"
-                options={CATEGORIES[form.type]}
-                value={form.category}
-                onPick={(id) => set({ category: id })}
-              />
-            </div>
-          </>
-        )}
+        <AccountFields form={form} set={set} toId={FIELD_IDS.accountId} toError={message('accountId')} />
 
         {field('description', descriptionLabel(form), <input {...input('description')} type="text" />)}
         {field('date', 'Date', <input {...input('date')} type="date" />)}

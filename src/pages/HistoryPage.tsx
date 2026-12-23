@@ -43,6 +43,7 @@ export default function HistoryPage() {
   const hasDrawn = useDeferredValue(transactions.length > 0);
   const listed = hasDrawn ? transactions : transactions.slice(0, FIRST_ROWS);
 
+  const narrowed = filter !== 'all' || searchQuery !== '';
   const totals = historyTotals(transactions);
 
   return (
@@ -117,8 +118,8 @@ export default function HistoryPage() {
 
           {transactions.length === 0 && (
             <div className="empty-state">
-              <p className="empty-state__text">{searchQuery ? 'No matching entries' : 'No entries yet'}</p>
-              {!searchQuery && (
+              <p className="empty-state__text">{narrowed ? 'No matching entries' : 'No entries yet'}</p>
+              {!narrowed && (
                 <>
                   <p className="empty-state__hint">
                     Money in, money out and transfers you record appear here, newest first.

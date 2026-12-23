@@ -72,15 +72,10 @@
   outline-offset: 2px;
 }
 
-.choice-group,
-.sheet__reasons {
+.choice-group {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-sm);
-}
-
-.sheet__reasons {
-  margin: var(--space-md) 0;
 }
 
 .choice {

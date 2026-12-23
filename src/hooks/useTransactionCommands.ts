@@ -14,8 +14,8 @@ export function useTransactionCommands() {
   };
   return {
     create: async (form: RecordForm) => createTransaction(toTransactionInput(form, walletId()), actor),
-    update: async (id: string, updates: Updates, reason: string) =>
-      updateTransaction(id, updates, { walletId: walletId(), reason, actor }),
+    update: async (id: string, updates: Updates, reason: string, note?: string) =>
+      updateTransaction(id, updates, { walletId: walletId(), reason, note, actor }),
     remove: async (id: string, reason: string, note?: string) =>
       removeTransaction(id, { walletId: walletId(), reason, note, actor }),
     restore: async (id: string) => restoreTransaction(id, { walletId: walletId(), actor }),

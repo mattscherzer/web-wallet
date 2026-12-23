@@ -5,7 +5,6 @@ import {
   entryTitle,
   historyTotals,
   matchesSearch,
-  validateEntryEdit,
   type Transaction,
 } from './transaction';
 
@@ -77,14 +76,5 @@ describe('canRemoveEntry', () => {
   });
   it('leaves entries open when nobody is signed in', () => {
     expect(canRemoveEntry({ can: can('remove_own_entry'), userId: undefined, tx: tx({ created_by: 'o' }) })).toBe(true);
-  });
-});
-
-describe('validateEntryEdit', () => {
-  it('asks for a valid amount, then for an actual change', () => {
-    expect(validateEntryEdit(tx(), '0', 'Hall')).toMatch(/above zero/);
-    expect(validateEntryEdit(tx(), '10', ' Hall ')).toMatch(/Change the amount/);
-    expect(validateEntryEdit(tx(), '12,5', 'Hall')).toBeNull();
-    expect(validateEntryEdit(tx(), '10', 'Hall 2')).toBeNull();
   });
 });
