@@ -89,7 +89,9 @@ describe('Entry page', () => {
     save();
     expect(await within(sheet).findByText('Add a note to say why')).toBeTruthy();
 
-    fireEvent.change(within(sheet).getByRole('textbox', { name: /^Note / }), { target: { value: 'Paid online' } });
+    fireEvent.change(within(sheet).getByRole('textbox', { name: /^More about the reason/ }), {
+      target: { value: 'Paid online' },
+    });
     save();
     const history = await screen.findByRole('list', { name: 'Change history' });
     expect(await within(history).findByText('Note: Paid online')).toBeTruthy();

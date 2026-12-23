@@ -49,7 +49,7 @@ export default function ReasonSheet({
       />
       <div className="form-section">
         <label className="form-label" htmlFor="reason-note">
-          Note {needsNote ? '(required)' : '(optional)'}
+          More about the reason {needsNote ? '(required)' : '(optional)'}
         </label>
         <textarea
           id="reason-note"
